@@ -31,6 +31,11 @@ document.querySelectorAll('.clover').forEach(el => el.innerHTML = CLOVER);
 // SRT differs from VTT in the header and the decimal mark; {\an8}-style tags would show as text
 const toVtt = text => {
   const t = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\{\\[^}]*\}/g, '');
-  return t.startsWith('WEBVTT') ? t : 'WEBVTT\n\n' + t.replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, '$1.$2');
+  if (t.startsWith('WEBVTT')) return t;
+  // pad times such as 0:00:01,5 so the browser doesn't silently drop the line
+  return 'WEBVTT\n\n' + t.replace(/^.*-->.*$/gm, line => line.replace(/(\d+):(\d\d):(\d\d)[,.](\d{1,3})/g,
+    (_, h, m, s, ms) => `${h.padStart(2, '0')}:${m}:${s}.${ms.padEnd(3, '0')}`));
 };
 console.assert(toVtt('1\r\n00:00:01,000 --> 00:00:02,500\r\n{\\an8}Hi, you') === 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.500\nHi, you', 'toVtt is broken');
+console.assert(toVtt('0:00:01,5 --> 0:00:02,000').endsWith('00:00:01.500 --> 00:00:02.000'), 'toVtt padding is broken');
+const FIELDS = 'id,file_id,title,season,episode,description,created_at';

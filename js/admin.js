@@ -1,6 +1,6 @@
 const login = $('#login'), panel = $('#panel'), form = $('#pub'), save = $('#save'), out = $('#out');
 const msg = text => { $('#msg').textContent = text; };
-let rows = [], editing = null, player;
+let rows = [], editing = null, kept = null, player;
 
 db.auth.onAuthStateChange((_, session) => {
   login.hidden = !!session;
@@ -15,39 +15,51 @@ login.onsubmit = async e => {
 };
 out.onclick = () => db.auth.signOut();
 
-function values() {
+// SRT files often aren't UTF-8
+function decode(bytes) {
+  if (bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder('utf-16le').decode(bytes);
+  const text = new TextDecoder().decode(bytes);
+  return text.includes('\uFFFD') ? new TextDecoder('windows-1252').decode(bytes) : text;
+}
+async function values() {
   const f = Object.fromEntries(new FormData(form));
   const file_id = Drive.id(f.link), title = f.title.trim();
   if (!file_id || !title) { msg(file_id ? 'Add a title.' : 'That isn’t a Google Drive file link.'); return null; }
-  const subtitle = f.subtitle.trim(), subtitle_id = subtitle ? Drive.id(subtitle) : null;
-  if (subtitle && !subtitle_id) { msg('The subtitle link isn’t a Google Drive file link.'); return null; }
+  const sub = form.elements.subfile.files[0];
+  let subtitles = form.elements.nosubs.checked ? null : kept;
+  if (sub) {
+    subtitles = toVtt(decode(new Uint8Array(await sub.arrayBuffer())));
+    if (!subtitles.includes('-->')) { msg('That subtitle file has no timed lines. Use .srt or .vtt.'); return null; }
+  }
   const num = x => x === '' ? null : Number(x);
-  return { file_id, subtitle_id, title, season: num(f.season), episode: num(f.episode), description: f.description.trim() };
+  return { file_id, subtitles, title, season: num(f.season), episode: num(f.episode), description: f.description.trim() };
 }
 function clearPreview() {
   player?.destroy(); player = null;
   $('#preview').innerHTML = '';
   save.disabled = true;
 }
-$('#prev').onclick = () => {
+$('#prev').onclick = async () => {
   if (!form.reportValidity()) return;
-  const v = values();
+  const v = await values();
   if (!v) return;
   clearPreview(); msg('');
-  $('#preview').innerHTML = `<div class="player"></div><h3>${esc(v.title)}</h3><p class="meta">${label(v)}</p><p class="desc">${esc(v.description)}</p>`;
+  $('#preview').innerHTML = `<div class="player"></div><h3>${esc(v.title)}</h3><p class="meta">${label(v)}</p><p class="meta">${v.subtitles ? `Subtitle lines: ${v.subtitles.split('-->').length - 1}` : 'No subtitles'}</p><p class="desc">${esc(v.description)}</p>`;
   player = mountPlayer($('#preview .player'), v);
   save.disabled = false;
 };
 form.oninput = e => { if (!e.target.closest('#preview')) save.disabled = true; };
 form.onreset = () => {
   editing = null;
+  kept = null;
+  $('#nosubsBox').hidden = true;
   save.textContent = 'Publish';
   $('#formTitle').textContent = 'Publish a video';
   clearPreview();
 };
 form.onsubmit = async e => {
   e.preventDefault();
-  const v = values();
+  const v = await values();
   if (!v) return;
   save.disabled = true;
   const table = db.from('videos');
@@ -61,7 +73,7 @@ form.onsubmit = async e => {
 async function list() {
   const box = $('#list');
   if (!rows.length) box.innerHTML = '<div class="skel"></div>';
-  const { data, error } = await db.from('videos').select('*').order('created_at', { ascending: false });
+  const { data, error } = await db.from('videos').select(FIELDS).order('created_at', { ascending: false });
   if (error) { box.innerHTML = ''; return msg(error.message); }
   rows = data;
   box.innerHTML = rows.map(v => `<div class="row item"><span><b>${esc(v.title)}</b> <span class="meta">${label(v)}</span></span><button class="btn" data-edit="${v.id}">Edit</button><button class="btn" data-del="${v.id}">Delete</button></div>`).join('')
@@ -70,11 +82,14 @@ async function list() {
 $('#list').onclick = async e => {
   const { edit, del } = e.target.dataset;
   if (edit) {
+    const { data, error } = await db.from('videos').select('subtitles').eq('id', edit).single();
+    if (error) return msg(error.message);
     const v = rows.find(x => x.id === edit);
     form.reset();
     editing = edit;
+    kept = data.subtitles;
+    $('#nosubsBox').hidden = !kept;
     form.elements.link.value = Drive.view(v.file_id);
-    if (v.subtitle_id) form.elements.subtitle.value = Drive.view(v.subtitle_id);
     for (const k of ['title', 'season', 'episode', 'description']) form.elements[k].value = v[k] ?? '';
     save.textContent = 'Save changes';
     $('#formTitle').textContent = 'Edit video';

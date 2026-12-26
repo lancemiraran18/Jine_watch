@@ -1,3 +1,15 @@
+// One line-icon set, 24px grid
+const ICONS = {
+  play: 'M6 4l14 8-14 8z',
+  pause: 'M7 4h3v16H7zM14 4h3v16h-3z',
+  next: 'M5 4l10 8-10 8zM19 5v14',
+  sound: 'M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14',
+  muted: 'M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6',
+  cc: 'M3 5h18v14H3zM7 11h3M13 11h4M7 15h5M15 15h2',
+  full: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5'
+};
+const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+
 // Custom player. Returns { key, cancel, destroy }.
 function mountPlayer(box, v, { next, go, autostart } = {}) {
   let idleTimer, countTimer, wasIdle, saved = 0, dead = false, subs, subUrl;
@@ -7,14 +19,14 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     <div class="controls">
       <input class="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
       <div class="bar">
-        <button type="button" data-a="play" aria-label="Play or pause">▶</button>
-        ${next ? '<button type="button" data-a="next" aria-label="Next video">⏭</button>' : ''}
+        <button type="button" data-a="play" aria-label="Play or pause">${icon('play')}</button>
+        ${next ? `<button type="button" data-a="next" aria-label="Next video">${icon('next')}</button>` : ''}
         <span class="time">0:00 / 0:00</span>
-        <button type="button" data-a="mute" aria-label="Mute">🔊</button>
+        <button type="button" data-a="mute" aria-label="Mute">${icon('sound')}</button>
         <input class="vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
-        ${v.subtitle_id ? '<button type="button" data-a="cc" aria-label="Subtitles" aria-pressed="false" disabled>CC</button>' : ''}
+        <button type="button" data-a="cc" aria-label="Subtitles" aria-pressed="true" hidden>${icon('cc')}</button>
         <select aria-label="Playback speed">${[0.5, 0.75, 1, 1.25, 1.5, 2].map(r => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${r}x</option>`).join('')}</select>
-        <button type="button" data-a="full" aria-label="Fullscreen">⛶</button>
+        <button type="button" data-a="full" aria-label="Fullscreen">${icon('full')}</button>
       </div>
     </div>
     <div class="overlay" hidden></div>`;
@@ -44,7 +56,6 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   const cc = () => {
     const on = subs.mode !== 'showing';
     subs.mode = on ? 'showing' : 'hidden';
-    store.set('subtitles', on);
     q('[data-a=cc]').setAttribute('aria-pressed', on);
   };
 
@@ -56,11 +67,11 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     else if (e.target === vid && !wasIdle) toggle(); // first tap on hidden controls only reveals them
   };
   vid.onplay = vid.onpause = () => {
-    q('[data-a=play]').textContent = vid.paused ? '▶' : '❚❚';
+    q('[data-a=play]').innerHTML = icon(vid.paused ? 'play' : 'pause');
     if (!vid.paused) cancel();
     wake();
   };
-  vid.onvolumechange = () => { q('[data-a=mute]').textContent = vid.muted || !vid.volume ? '🔇' : '🔊'; };
+  vid.onvolumechange = () => { q('[data-a=mute]').innerHTML = icon(vid.muted || !vid.volume ? 'muted' : 'sound'); };
   vid.ontimeupdate = () => {
     seek.value = vid.currentTime / vid.duration * 1000 || 0;
     q('.time').textContent = `${fmt(vid.currentTime)} / ${fmt(vid.duration)}`;
@@ -87,45 +98,36 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   };
   // Direct stream failed: blocked file gets a message, anything else gets Drive's preview player.
   vid.onerror = async () => {
-    let reason = '';
+    let reason = '', why = 'This browser can’t play the file. Use MP4 with H.264 video and AAC audio.';
     try {
       const r = await fetch(Drive.stream(v.file_id), { headers: { Range: 'bytes=0-1' } });
-      if (!r.ok) reason = (await r.json()).error?.errors?.[0]?.reason || '';
+      if (!r.ok) { const { error } = await r.json(); reason = error?.errors?.[0]?.reason || ''; why = `Google says: ${error?.message}`; }
       else r.body?.cancel();
-    } catch {}
+    } catch { why = 'The Drive API request failed.'; }
     if (dead) return;
     box.classList.remove('loading', 'idle');
     box.innerHTML = /notFound|downloadQuotaExceeded|cannotDownload|fileNotDownloadable/.test(reason)
       ? `<div class="overlay"><h3>This file is blocked</h3><p>Google Drive won’t serve it. It may be private, removed or over its download limit.</p><a class="btn red" href="${Drive.view(v.file_id)}" target="_blank" rel="noopener">Open in Drive</a></div>`
       : `<iframe src="${Drive.preview(v.file_id)}" title="${esc(v.title)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+    if (box.querySelector('iframe')) box.insertAdjacentHTML('afterend', `<p class="meta">Playing in Google Drive’s player, so subtitles are off. ${esc(why)}</p>`);
   };
   seek.oninput = () => { if (vid.duration) vid.currentTime = seek.value / 1000 * vid.duration; };
   q('.vol').oninput = e => { vid.volume = e.target.value; vid.muted = false; };
   q('select').onchange = e => { vid.playbackRate = e.target.value; };
 
-  // Fetched and handed to the video as a blob, so the video element needs no CORS setup.
-  if (v.subtitle_id) (async () => {
+  // Subtitles live in the video's database row; list queries leave them out to stay small.
+  (async () => {
     const button = q('[data-a=cc]');
-    try {
-      const r = await fetch(Drive.stream(v.subtitle_id));
-      const text = r.ok ? await r.text() : '';
-      if (!text.includes('-->')) throw new Error('not an SRT or VTT file');
-      if (dead) return;
-      const track = document.createElement('track');
-      track.kind = 'subtitles';
-      track.label = 'Subtitles';
-      track.srclang = 'en';
-      track.src = subUrl = URL.createObjectURL(new Blob([toVtt(text)], { type: 'text/vtt' }));
-      vid.append(track);
-      const on = store.get('subtitles', true);
-      subs = track.track;
-      subs.mode = on ? 'showing' : 'hidden';
-      button.setAttribute('aria-pressed', on);
-      button.disabled = false;
-    } catch {
-      button.textContent = 'No CC';
-      button.title = 'Subtitle file could not be loaded';
-    }
+    const text = v.subtitles !== undefined ? v.subtitles
+      : (await db.from('videos').select('subtitles').eq('id', v.id).maybeSingle()).data?.subtitles;
+    if (!text || dead) return;
+    const track = document.createElement('track');
+    Object.assign(track, { kind: 'subtitles', label: 'Subtitles', srclang: 'en', default: true });
+    track.src = subUrl = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
+    vid.append(track);
+    subs = track.track;
+    subs.mode = 'showing';
+    button.hidden = false;
   })();
 
   return {

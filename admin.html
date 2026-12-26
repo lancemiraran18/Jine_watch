@@ -22,7 +22,8 @@
     <form id="pub">
       <h2 id="formTitle">Publish a video</h2>
       <input name="link" placeholder="Google Drive link" aria-label="Google Drive link" required>
-      <input name="subtitle" placeholder="Subtitle Drive link (optional, .srt or .vtt)" aria-label="Subtitle Drive link">
+      <label>Subtitles (optional, .srt or .vtt) <input name="subfile" type="file" accept=".srt,.vtt"></label>
+      <label id="nosubsBox" hidden><input type="checkbox" name="nosubs"> Remove current subtitles</label>
       <input name="title" placeholder="Title" aria-label="Title" required>
       <div class="row">
         <input name="season" type="number" min="0" placeholder="Season (optional)" aria-label="Season">

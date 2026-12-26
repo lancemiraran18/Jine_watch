@@ -70,7 +70,7 @@ function render() {
 }
 
 async function load() {
-  const { data, error } = await db.from('videos').select('*').order('created_at', { ascending: false });
+  const { data, error } = await db.from('videos').select(FIELDS).order('created_at', { ascending: false });
   if (error) {
     if (!videos && page() !== 'downloads') blank('The grimoire won’t open', 'Check your connection, then <a href="" onclick="location.reload();return false">try again</a>.');
     return;
