@@ -26,6 +26,7 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   const opts = (list, on) => list.map(([val, text]) => `<option value="${val}" ${val == on ? 'selected' : ''}>${text}</option>`).join('');
   box.innerHTML = `
     <video playsinline preload="metadata" poster="${Drive.thumb(v.file_id, 1280)}" src="${Drive.stream(cur[1])}"></video>
+    <div class="subs"><span hidden></span></div>
     <div class="spin" hidden></div>
     <div class="mid">${btn('back', 'back', 'Back 10 seconds')}${btn('play', 'play', 'Play or pause')}${btn('fwd', 'fwd', 'Forward 10 seconds')}</div>
     <p class="note" role="status" hidden></p>
@@ -33,7 +34,17 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     <div class="menu" hidden>
       <label>Quality <select data-s="quality">${opts(sources.map(x => [x[0], x[2]]), cur[0])}</select></label>
       <label>Speed <select data-s="rate">${opts(rates.map(r => [r, r + 'x']), store.get('rate', 1))}</select></label>
-      <label>Subtitle size <select data-s="cue">${opts([['s', 'Small'], ['m', 'Normal'], ['l', 'Large']], store.get('cue', 'm'))}</select></label>
+      <fieldset class="subset" hidden><legend>Subtitles</legend>
+        <label>Size <select data-s="size">${opts([[0.75, 'Small'], [1, 'Normal'], [1.35, 'Large'], [1.75, 'Extra large']], 1)}</select></label>
+        <label>Text color <input type="color" data-s="color"></label>
+        <label>Background <input type="range" data-s="bg" min="0" max="100" step="5"></label>
+        <label>Edge <select data-s="edge">${opts([['shadow', 'Shadow'], ['outline', 'Outline'], ['none', 'None']])}</select></label>
+        <label>Font <select data-s="font">${opts([['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono']])}</select></label>
+        <label>Height <input type="range" data-s="pos" min="2" max="80"></label>
+        <label>Delay <input type="range" data-s="delay" min="-15" max="15" step="0.5"><output></output></label>
+        <button type="button" class="btn" data-a="reset">Reset subtitles</button>
+      </fieldset>
+      <button type="button" class="btn" data-a="menu">Done</button>
     </div>
     <div class="controls">
       <input class="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
@@ -75,11 +86,44 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     else vid.webkitEnterFullscreen?.(); // iPhone
   };
 
-  const cc = () => {
-    const on = subs.mode !== 'showing';
-    subs.mode = on ? 'showing' : 'hidden';
-    q('[data-a=cc]').setAttribute('aria-pressed', on);
+  // Subtitles are drawn by the page so every style works the same in all browsers.
+  const DEFAULTS = { size: 1, color: '#ffffff', bg: 50, edge: 'shadow', font: 'sans', pos: 6 };
+  let look = { ...DEFAULTS, ...store.get('subs', {}) }, delay = store.get('delay:' + v.id, 0), ccOn = true, native = false;
+  const layer = q('.subs'), line = layer.firstElementChild;
+  const paint = () => {
+    const cues = ccOn && !native ? [...(subs?.activeCues || [])] : [];
+    line.replaceChildren(...cues.flatMap((c, i) => i ? ['\n', c.getCueAsHTML()] : [c.getCueAsHTML()]));
+    if (!cues.length && subs && !native && !menu.hidden) line.textContent = 'Subtitle preview';
+    line.hidden = !line.textContent;
   };
+  const restyle = () => {
+    const css = { size: look.size, color: look.color, bg: look.bg / 100, pos: look.pos + '%' };
+    for (const k in css) layer.style.setProperty('--' + k, css[k]);
+    Object.assign(layer.dataset, { edge: look.edge, font: look.font });
+    menu.querySelectorAll('.subset [data-s]').forEach(el => { el.value = el.dataset.s === 'delay' ? delay : look[el.dataset.s]; });
+    q('output').textContent = `${delay > 0 ? '+' : ''}${delay}s`;
+  };
+  const retime = () => {
+    for (const c of [...(subs?.cues || [])]) {
+      c.from ??= c.startTime; c.to ??= c.endTime;
+      c.startTime = Math.max(0, c.from + delay); c.endTime = Math.max(0, c.to + delay);
+    }
+    paint();
+  };
+  const setDelay = d => { delay = d; if (v.id) store.set('delay:' + v.id, d); retime(); restyle(); };
+  const reset = () => { look = { ...DEFAULTS }; store.set('subs', look); setDelay(0); };
+  // picture in picture and iPhone fullscreen show only the browser's own subtitles
+  const applyCC = () => {
+    if (!subs) return;
+    subs.mode = ccOn && native ? 'showing' : 'hidden';
+    q('[data-a=cc]').setAttribute('aria-pressed', ccOn);
+    paint();
+  };
+  const cc = () => { ccOn = !ccOn; applyCC(); };
+  for (const [type, on] of [['enterpictureinpicture', true], ['leavepictureinpicture', false], ['webkitbeginfullscreen', true], ['webkitendfullscreen', false]])
+    vid.addEventListener(type, () => { native = on; applyCC(); });
+  const showMenu = open => { menu.hidden = !open; paint(); };
+  restyle();
 
   const intro = v.intro_at;
   // shortcut: assumes a 90 s opening, add an intro_end column if some differ.
@@ -98,15 +142,14 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   vid.volume = store.get('volume', 1);
   q('.vol').value = vid.volume;
   vid.defaultPlaybackRate = vid.playbackRate = store.get('rate', 1);
-  vid.dataset.cue = store.get('cue', 'm');
 
   let touch = false, lastTap = 0, lastSide = 0;
   box.onpointerdown = e => { touch = e.pointerType !== 'mouse'; wasIdle = box.classList.contains('idle'); wake(); };
   box.onpointermove = box.onfocusin = wake;
   box.onclick = e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
-    if (a !== 'menu' && !e.target.closest('.menu')) menu.hidden = true;
-    if (a) ({ play: toggle, mute, full, cc, next: () => go(next), back: () => skip(-10), fwd: () => skip(10), intro: skipIntro, pip, theater, menu: () => { menu.hidden = !menu.hidden; } })[a]();
+    if (a !== 'menu' && !e.target.closest('.menu') && !menu.hidden) showMenu(false);
+    if (a) ({ play: toggle, mute, full, cc, next: () => go(next), back: () => skip(-10), fwd: () => skip(10), intro: skipIntro, pip, theater, reset, menu: () => showMenu(menu.hidden) })[a]();
     else if (e.target !== vid) return;
     else if (!touch) { if (!wasIdle) toggle(); } // first tap on hidden controls only reveals them
     else {
@@ -179,11 +222,12 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   };
   seek.oninput = () => { if (vid.duration) vid.currentTime = seek.value / 1000 * vid.duration; };
   q('.vol').oninput = e => { vid.volume = e.target.value; vid.muted = false; };
-  menu.onchange = e => {
+  menu.oninput = e => {
     const { s } = e.target.dataset, val = e.target.value;
     if (s === 'quality') { store.set('quality', val); setQuality(val); }
-    if (s === 'rate') setRate(Number(val));
-    if (s === 'cue') { store.set('cue', val); vid.dataset.cue = val; }
+    else if (s === 'rate') setRate(Number(val));
+    else if (s === 'delay') setDelay(Number(val));
+    else if (s) { look[s] = ['color', 'edge', 'font'].includes(s) ? val : Number(val); store.set('subs', look); restyle(); }
   };
   // lock screen and headphone buttons
   const media = navigator.mediaSession, actions = { play: () => vid.play(), pause: () => vid.pause(), seekbackward: () => skip(-10), seekforward: () => skip(10), nexttrack: next ? () => go(next) : null };
@@ -198,12 +242,15 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
       : (await db.from('videos').select('subtitles').eq('id', v.id).maybeSingle()).data?.subtitles;
     if (!text || dead) return;
     const track = document.createElement('track');
-    Object.assign(track, { kind: 'subtitles', label: 'Subtitles', srclang: 'en', default: true });
+    Object.assign(track, { kind: 'subtitles', label: 'Subtitles', srclang: 'en' });
     track.src = subUrl = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
+    track.onload = retime;
     vid.append(track);
     subs = track.track;
-    subs.mode = 'showing';
+    subs.oncuechange = paint;
+    applyCC();
     button.hidden = false;
+    q('.subset').hidden = false;
   })();
 
   return {
@@ -211,7 +258,7 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     key(e) {
       const k = e.key.toLowerCase();
       const act = { ' ': toggle, k: toggle, f: full, m: mute, j: () => skip(-10), l: () => skip(10), arrowleft: () => skip(-5), arrowright: () => skip(5),
-        arrowup: () => volume(.1), arrowdown: () => volume(-.1), c: () => subs && cc(), p: pip, t: theater, n: () => next && go(next), '>': () => stepRate(1), '<': () => stepRate(-1) }[k]
+        arrowup: () => volume(.1), arrowdown: () => volume(-.1), c: () => subs && cc(), p: pip, t: theater, n: () => next && go(next), '>': () => stepRate(1), '<': () => stepRate(-1), escape: () => showMenu(false) }[k]
         || (/^\d$/.test(k) && (() => { vid.currentTime = vid.duration * k / 10 || 0; }));
       // up and down keep scrolling the page unless the player has focus
       if ((k === 'arrowup' || k === 'arrowdown') && !box.contains(document.activeElement)) return;

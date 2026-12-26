@@ -42,3 +42,15 @@ const FIELDS = 'id,file_id,title,season,episode,description,created_at,file_720,
 // "1:05" or "65" to 65
 const toSeconds = t => t.split(':').reduce((sum, n) => sum * 60 + Number(n), 0);
 console.assert(toSeconds('1:05') === 65 && toSeconds('65') === 65, 'toSeconds is broken');
+
+// "clover ep 5", "s2e3" and "season 2 episode 3" all work, and a bare number also matches the episode
+const found = (v, query) => {
+  let rest = query.trim().toLowerCase(), season, episode;
+  rest = rest.replace(/(^|\s)(?:season|s)\s*(\d+)/, (_, gap, n) => { season = Number(n); return gap; });
+  rest = rest.replace(/(^|\s)(?:episode|ep|e)\.?\s*(\d+)/, (_, gap, n) => { episode = Number(n); return gap; });
+  const title = v.title.toLowerCase();
+  return (season === undefined || v.season === season) && (episode === undefined || v.episode === episode)
+    && rest.split(/\s+/).every(w => title.includes(w) || (/^\d+$/.test(w) && v.episode === Number(w)));
+};
+console.assert(['', 'clover', 'ep 5', 'Episode 5', 's2e5', 'season 2', 'clover 5'].every(q => found({ title: 'Black Clover', season: 2, episode: 5 }, q))
+  && !found({ title: 'Black Clover', season: 2, episode: 15 }, 'ep 5'), 'found is broken');

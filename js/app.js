@@ -82,12 +82,14 @@ function mountTrailers(box) {
 }
 
 const page = () => location.hash.split('/')[1] || '';
-const matches = v => v.title.toLowerCase().includes(search.value.trim().toLowerCase());
+const matches = v => found(v, search.value);
+search.placeholder = 'Title or episode, like ep 5';
+search.setAttribute('aria-label', 'Search by title or episode');
 const thumb = v => `<span class="thumb"><span class="clover">${CLOVER}</span><img src="${Drive.thumb(v.file_id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
 const info = v => `<b>${esc(v.title)}</b><span class="meta">${label(v)}</span>`;
 const card = v => `<a class="card" href="#/watch/${v.id}">${thumb(v)}<span class="info">${info(v)}</span></a>`;
 const blank = (title, text, el = app) => { el.innerHTML = `<div class="empty"><span class="clover">${CLOVER}</span><h2>${title}</h2><p>${text}</p></div>`; };
-const noResults = el => blank('No spell found', `No title matches “${esc(search.value)}”. Press Esc or clear the search to see everything.`, el);
+const noResults = el => blank('No spell found', `Nothing matches “${esc(search.value)}”. Try a title, “ep 5” or “s2 e3”. Press Esc or clear the search to see everything.`, el);
 const skeletons = () => `<div class="grid">${'<div class="skel"></div>'.repeat(8)}</div>`;
 
 function home() {
