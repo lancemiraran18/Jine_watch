@@ -210,9 +210,12 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     let reason = '', why = 'This browser can’t play the file. Use MP4 with H.264 video and AAC audio.';
     try {
       const r = await fetch(Drive.stream(v.file_id), { headers: { Range: 'bytes=0-1' } });
-      if (!r.ok) { const { error } = await r.json(); reason = error?.errors?.[0]?.reason || ''; why = `Google says: ${error?.message}`; }
-      else r.body?.cancel();
-    } catch { why = 'The Drive API request failed.'; }
+      if (!r.ok) {
+        const { error } = await r.json().catch(() => ({})); // Google's block page is HTML
+        reason = error?.errors?.[0]?.reason || '';
+        why = error ? `Google says: ${error.message}` : `Google refused the video (HTTP ${r.status}).`;
+      } else r.body?.cancel();
+    } catch { why = 'Couldn’t reach Google’s video server. It may have paused this network after heavy use, or an extension is blocking it. Try another network, then refresh.'; }
     if (dead) return;
     box.classList.remove('loading', 'idle');
     box.innerHTML = /notFound|downloadQuotaExceeded|cannotDownload|fileNotDownloadable/.test(reason)
