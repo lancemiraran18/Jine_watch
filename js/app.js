@@ -191,5 +191,11 @@ addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 setInterval(() => { if (!document.hidden) load(); }, 60000);
 
+if (!calm) for (let i = 0; i < 22; i++) {
+  const p = document.createElement('i');
+  p.className = 'p';
+  p.style.cssText = `left:${Math.random() * 100}%;animation-delay:-${Math.random() * 16}s;animation-duration:${9 + Math.random() * 9}s`;
+  document.body.append(p);
+}
 render();
 load();
