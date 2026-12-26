@@ -10,12 +10,12 @@
       js/player.js    video player
       js/app.js       public pages and search
       js/admin.js     publish, edit, delete
-      supabase.sql    table and security rules
       vercel.json     makes /admin work
+    supabase.sql      separate file: paste into Supabase, do not upload
 
 ## 1. Supabase (database and login)
 1. Sign up at supabase.com and create a **New project**.
-2. Open `supabase.sql`, change `you@example.com` to your email, then paste it all into **SQL Editor** and click **Run**.
+2. Open `supabase.sql` (your email is already in it), paste it all into **SQL Editor** and click **Run**.
 3. **Authentication > Users > Add user > Create new user**. Use the same email, a strong password, and tick **Auto Confirm User**.
 4. In **Authentication > Sign In / Providers**, turn **Allow new users to sign up** off.
 5. From **Project Settings**, copy the **Project URL** and the **publishable** (or anon) key into `js/config.js`. Never use the secret or service_role key.
