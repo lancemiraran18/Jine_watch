@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>JINE Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Pirata+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header><a class="logo" href="/"><span class="clover"></span>JINE</a><button class="btn" id="out" hidden>Sign out</button></header>
+<main class="narrow">
+  <p id="msg" role="status"></p>
+  <form id="login" hidden>
+    <h2>Admin sign in</h2>
+    <input name="email" type="email" placeholder="Email" aria-label="Email" autocomplete="username" required>
+    <input name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
+    <button class="btn red">Sign in</button>
+  </form>
+  <section id="panel" hidden>
+    <form id="pub">
+      <h2 id="formTitle">Publish a video</h2>
+      <input name="link" placeholder="Google Drive link" aria-label="Google Drive link" required>
+      <input name="title" placeholder="Title" aria-label="Title" required>
+      <div class="row">
+        <input name="season" type="number" min="0" placeholder="Season (optional)" aria-label="Season">
+        <input name="episode" type="number" min="0" placeholder="Episode (optional)" aria-label="Episode">
+      </div>
+      <textarea name="description" rows="3" maxlength="600" placeholder="Short description" aria-label="Description"></textarea>
+      <div class="row">
+        <button class="btn" type="button" id="prev">Preview</button>
+        <button class="btn red" id="save" disabled>Publish</button>
+        <button class="btn" type="reset">Clear</button>
+      </div>
+      <div id="preview"></div>
+    </form>
+    <h2>Published</h2>
+    <div id="list"></div>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/js/config.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/player.js"></script>
+<script src="/js/admin.js"></script>
+</body>
+</html>
