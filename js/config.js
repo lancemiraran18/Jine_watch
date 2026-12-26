@@ -4,5 +4,5 @@
 const JINE = {
   SUPABASE_URL: 'https://mfvkpzwfxfsmzorlgqbz.supabase.co',
   SUPABASE_KEY: 'sb_publishable_XhMEDVIoInO86YUIvSnHrA_hG5oJC1V',
-  GOOGLE_API_KEY: 'YOUR_GOOGLE_API_KEY'
+  GOOGLE_API_KEY: 'AIzaSyCGoMzlcypYT9FuvzgDool9lU_IK7G2TdA'
 };
