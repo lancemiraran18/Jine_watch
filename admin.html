@@ -22,6 +22,9 @@
     <form id="pub">
       <h2 id="formTitle">Publish a video</h2>
       <input name="link" placeholder="Google Drive link" aria-label="Google Drive link" required>
+      <input name="link720" placeholder="720p Drive link (optional)" aria-label="720p Drive link">
+      <input name="link480" placeholder="480p Drive link (optional)" aria-label="480p Drive link">
+      <input name="intro" placeholder="Intro starts at, m:ss (optional)" aria-label="Intro start time">
       <label>Subtitles (optional, .srt or .vtt) <input name="subfile" type="file" accept=".srt,.vtt"></label>
       <label id="nosubsBox" hidden><input type="checkbox" name="nosubs"> Remove current subtitles</label>
       <input name="title" placeholder="Title" aria-label="Title" required>

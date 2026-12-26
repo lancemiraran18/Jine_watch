@@ -26,11 +26,6 @@ form{display:grid;gap:.75rem}
 .btn{display:inline-flex;align-items:center;justify-content:center;padding:.5rem 1rem;background:var(--black);color:var(--bone);border:1px solid var(--gold);border-radius:var(--ctl);font:600 .9rem Inter,sans-serif;text-decoration:none;cursor:pointer}
 .btn.red{background:var(--crimson);border-color:var(--crimson)}
 .btn:disabled{opacity:.45;cursor:default}
-.hero{position:relative;display:flex;align-items:flex-end;min-height:min(62vh,500px);padding:clamp(1.25rem,4vw,3rem);overflow:hidden;border:1px solid #c9a22777;border-radius:var(--cut);background:linear-gradient(135deg,#3d0910,var(--black))}
-.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.hero::after{content:'';position:absolute;inset:0;background:linear-gradient(15deg,#0b0b0df5 20%,transparent 80%)}
-.hero div{position:relative;z-index:1;max-width:36rem}
-.hero h1{font-size:clamp(2.6rem,9vw,5.5rem);overflow-wrap:anywhere}
 .clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:1rem}
 .desc{white-space:pre-line}
 .meta{color:var(--gold);font-size:.85rem}
@@ -85,3 +80,32 @@ form{display:grid;gap:.75rem}
 .bar button{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0}
 .time{min-width:0;overflow:hidden;padding-left:4px;font-variant-numeric:tabular-nums}
 @media(max-width:600px){.bar button{width:32px}.controls{padding-left:4px;padding-right:4px}}
+.billboard{display:grid;gap:1rem;align-items:center}
+.stage{position:relative;width:100%;aspect-ratio:16/9;min-height:200px;overflow:hidden;background:#000;border-radius:var(--cut)}
+.stage iframe,.still,.still img{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.still{padding:0;background:#000;color:var(--bone);cursor:pointer}
+.still .i{position:absolute;inset:0;margin:auto;width:48px;height:48px}
+.pitch h1{margin:0;font-size:clamp(2.5rem,6vw,4.5rem)}
+.pitch .btn{min-height:44px}
+.reel{display:flex;gap:12px;overflow-x:auto;padding:12px 0;scroll-snap-type:x mandatory}
+.reel button{flex:0 0 min(44%,200px);scroll-snap-align:start;padding:0;background:none;border:0;color:var(--bone);font:inherit;font-size:.85rem;text-align:left;cursor:pointer}
+.reel img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:2px solid transparent;border-radius:var(--ctl)}
+.reel [aria-current=true] img{border-color:var(--gold)}
+@media(min-width:900px){.billboard{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.pitch{order:-1}}
+.buf{height:2px;background:#fff2}
+.buf i{display:block;width:0;height:100%;background:#fff8}
+.menu{position:absolute;right:8px;bottom:56px;z-index:2;display:grid;gap:8px;max-height:calc(100% - 64px);overflow:auto;padding:12px;background:var(--panel);border:1px solid #c9a22766;border-radius:var(--ctl);font-size:.85rem}
+.menu label{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.menu select{padding:4px 8px;background:var(--black);color:var(--bone);border:1px solid #c9a22766;border-radius:4px;font:inherit}
+.mid{position:absolute;inset:0;display:none;grid-auto-flow:column;place-content:center;gap:32px;pointer-events:none}
+.mid button{display:grid;place-items:center;width:56px;height:56px;border:0;border-radius:50%;background:#000a;color:var(--bone);pointer-events:auto}
+.skip{position:absolute;right:12px;bottom:72px}
+.note{position:absolute;left:12px;top:12px;padding:4px 12px;background:#000c;font-size:.85rem}
+.spin{position:absolute;inset:0;margin:auto;width:40px;height:40px;border:3px solid #fff3;border-top-color:var(--bone);border-radius:50%;animation:spin .8s linear infinite;pointer-events:none}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(pointer:coarse){.mid{display:grid}.fine{display:none!important}.bar button{height:44px}}
+.player.idle .mid{display:none}
+.bar [data-a=theater]{display:none}
+@media(min-width:980px){.watch .bar [data-a=theater]{display:grid}.watch.theater{grid-template-columns:minmax(0,1fr)}}
+video[data-cue=s]::cue{font-size:80%}
+video[data-cue=l]::cue{font-size:140%}

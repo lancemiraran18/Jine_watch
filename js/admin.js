@@ -31,8 +31,17 @@ async function values() {
     subtitles = toVtt(decode(new Uint8Array(await sub.arrayBuffer())));
     if (!subtitles.includes('-->')) { msg('That subtitle file has no timed lines. Use .srt or .vtt.'); return null; }
   }
+  const alt = {};
+  for (const q of ['720', '480']) {
+    const link = f['link' + q].trim();
+    alt['file_' + q] = link ? Drive.id(link) : null;
+    if (link && !alt['file_' + q]) { msg(`The ${q}p link isn’t a Google Drive file link.`); return null; }
+  }
+  const intro = f.intro.trim();
+  if (intro && !/^(\d+:)?\d+$/.test(intro)) { msg('Write the intro start as m:ss, for example 1:05.'); return null; }
+  const intro_at = intro ? toSeconds(intro) : null;
   const num = x => x === '' ? null : Number(x);
-  return { file_id, subtitles, title, season: num(f.season), episode: num(f.episode), description: f.description.trim() };
+  return { ...alt, intro_at, file_id, subtitles, title, season: num(f.season), episode: num(f.episode), description: f.description.trim() };
 }
 function clearPreview() {
   player?.destroy(); player = null;
@@ -90,6 +99,8 @@ $('#list').onclick = async e => {
     kept = data.subtitles;
     $('#nosubsBox').hidden = !kept;
     form.elements.link.value = Drive.view(v.file_id);
+    for (const q of ['720', '480']) form.elements['link' + q].value = v['file_' + q] ? Drive.view(v['file_' + q]) : '';
+    form.elements.intro.value = v.intro_at ?? '';
     for (const k of ['title', 'season', 'episode', 'description']) form.elements[k].value = v[k] ?? '';
     save.textContent = 'Save changes';
     $('#formTitle').textContent = 'Edit video';

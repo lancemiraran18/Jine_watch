@@ -38,4 +38,7 @@ const toVtt = text => {
 };
 console.assert(toVtt('1\r\n00:00:01,000 --> 00:00:02,500\r\n{\\an8}Hi, you') === 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.500\nHi, you', 'toVtt is broken');
 console.assert(toVtt('0:00:01,5 --> 0:00:02,000').endsWith('00:00:01.500 --> 00:00:02.000'), 'toVtt padding is broken');
-const FIELDS = 'id,file_id,title,season,episode,description,created_at';
+const FIELDS = 'id,file_id,title,season,episode,description,created_at,file_720,file_480,intro_at';
+// "1:05" or "65" to 65
+const toSeconds = t => t.split(':').reduce((sum, n) => sum * 60 + Number(n), 0);
+console.assert(toSeconds('1:05') === 65 && toSeconds('65') === 65, 'toSeconds is broken');

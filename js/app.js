@@ -1,22 +1,108 @@
 const app = $('#app'), search = $('#search');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let videos, player, autostart = false, pending;
+let videos, player, trailer, autostart = false, pending;
+
+// Official Crunchyroll trailers. To add one, put its YouTube video ID and a name here.
+const TRAILERS = [['9QyiEgv33z4', 'Season 2, trailer 3'], ['BwdMT-OiARI', 'Season 2, trailer 2'], ['Ln_imebEmAQ', 'Season 2, trailer 1']];
+const ytThumb = id => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+let ytApi;
+const loadYT = () => ytApi ||= new Promise((resolve, reject) => {
+  window.onYouTubeIframeAPIReady = resolve;
+  const script = document.createElement('script');
+  script.src = 'https://www.youtube.com/iframe_api';
+  script.onerror = () => { ytApi = null; script.remove(); reject(); };
+  document.head.append(script);
+});
+
+// Autoplays muted. Text sits beside the video because YouTube forbids overlays on its player.
+function mountTrailers(box) {
+  let n = 0, yt, frame, ready = false, sound = false, seen = true, off = false, dead = false, failed = 0;
+  let wanted = !calm && !navigator.connection?.saveData;
+  box.innerHTML = `<section class="billboard" aria-label="Black Clover trailers">
+    <div class="stage"><button type="button" class="still" data-t="start" aria-label="Play trailer"><img src="${ytThumb(TRAILERS[0][0])}" alt="">${icon('play')}</button></div>
+    <div class="pitch"><h1>Black Clover</h1><p class="meta"></p><div class="row"><a class="btn red" data-t="latest" hidden>Watch latest</a><button type="button" class="btn" data-t="toggle"></button><button type="button" class="btn" data-t="sound"></button></div></div>
+  </section>
+  <div class="reel">${TRAILERS.map(([id, name], i) => `<button type="button" data-n="${i}"><img src="${ytThumb(id)}" alt="" loading="lazy"><span>${name}</span></button>`).join('')}</div>`;
+  const q = x => box.querySelector(x), stage = q('.stage');
+
+  const update = () => {
+    q('.meta').textContent = TRAILERS[n][1];
+    q('[data-t=toggle]').textContent = wanted ? 'Pause' : 'Play';
+    q('[data-t=sound]').textContent = sound ? 'Mute' : 'Unmute';
+    box.querySelectorAll('[data-n]').forEach((b, i) => b.setAttribute('aria-current', i === n));
+    if (!ready) return;
+    sound ? yt.unMute() : yt.mute();
+    wanted && seen && !off && !document.hidden ? yt.playVideo() : yt.pauseVideo();
+  };
+  const start = async () => {
+    wanted = true;
+    update();
+    if (frame) return;
+    frame = document.createElement('iframe');
+    frame.title = 'Black Clover trailer';
+    frame.allow = 'autoplay; encrypted-media';
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    frame.src = `https://www.youtube.com/embed/${TRAILERS[n][0]}?enablejsapi=1&autoplay=1&mute=1&controls=0&playsinline=1&rel=0&origin=${location.origin}`;
+    stage.replaceChildren(frame);
+    const first = n;
+    try { await loadYT(); } catch { return; }
+    if (dead) return;
+    yt = new YT.Player(frame, { events: {
+      onReady: () => { ready = true; if (n !== first) yt.loadVideoById(TRAILERS[n][0]); update(); },
+      onStateChange: e => { if (e.data === YT.PlayerState.PLAYING) failed = 0; if (e.data === YT.PlayerState.ENDED) show(n + 1); },
+      onError: () => { if (++failed < TRAILERS.length) show(n + 1); }
+    } });
+  };
+  const show = i => {
+    n = i % TRAILERS.length;
+    if (ready) yt.loadVideoById(TRAILERS[n][0]);
+    update();
+  };
+
+  box.onclick = e => {
+    const el = e.target.closest('[data-t],[data-n]');
+    if (!el) return;
+    const { t, n: pick } = el.dataset;
+    if (pick !== undefined) { wanted = true; if (frame) show(Number(pick)); else { n = Number(pick); start(); } }
+    else if (t === 'start') start();
+    else if (t === 'toggle') { if (wanted && frame) { wanted = false; update(); } else start(); }
+    else if (t === 'sound') { sound = !sound; if (frame) update(); else start(); }
+  };
+  // play only while more than half of the video is on screen
+  const watcher = new IntersectionObserver(([e]) => { seen = e.intersectionRatio > .5; update(); }, { threshold: [0, .51] });
+  watcher.observe(stage);
+  document.addEventListener('visibilitychange', update);
+  if (wanted) start(); else update();
+
+  return {
+    hide(flag) { box.hidden = off = flag; update(); },
+    latest(v) { const a = q('[data-t=latest]'); a.hidden = !v; if (v) a.href = '#/watch/' + v.id; },
+    destroy() { dead = true; ready = false; watcher.disconnect(); document.removeEventListener('visibilitychange', update); yt?.destroy(); }
+  };
+}
 
 const page = () => location.hash.split('/')[1] || '';
 const matches = v => v.title.toLowerCase().includes(search.value.trim().toLowerCase());
 const thumb = v => `<span class="thumb"><span class="clover">${CLOVER}</span><img src="${Drive.thumb(v.file_id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
 const info = v => `<b>${esc(v.title)}</b><span class="meta">${label(v)}</span>`;
 const card = v => `<a class="card" href="#/watch/${v.id}">${thumb(v)}<span class="info">${info(v)}</span></a>`;
-const blank = (title, text) => { app.innerHTML = `<div class="empty"><span class="clover">${CLOVER}</span><h2>${title}</h2><p>${text}</p></div>`; };
-const noResults = () => blank('No spell found', `No title matches “${esc(search.value)}”. Press Esc or clear the search to see everything.`);
+const blank = (title, text, el = app) => { el.innerHTML = `<div class="empty"><span class="clover">${CLOVER}</span><h2>${title}</h2><p>${text}</p></div>`; };
+const noResults = el => blank('No spell found', `No title matches “${esc(search.value)}”. Press Esc or clear the search to see everything.`, el);
+const skeletons = () => `<div class="grid">${'<div class="skel"></div>'.repeat(8)}</div>`;
 
 function home() {
-  if (!videos.length) return blank('The grimoire is empty', 'New videos appear here as soon as they are published.');
-  const list = videos.filter(matches), h = videos[0];
-  if (!list.length) return noResults();
-  const hero = `<section class="hero"><img src="${Drive.thumb(h.file_id, 1600)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">
-    <div><h1>${esc(h.title)}</h1><p class="meta">${label(h)}</p><p class="clamp">${esc(h.description)}</p><a class="btn red" href="#/watch/${h.id}">Watch now</a></div></section>`;
-  app.innerHTML = (search.value.trim() ? '' : hero) + `<h2>${search.value.trim() ? 'Search results' : 'All videos'}</h2><div class="grid">${list.map(card).join('')}</div>`;
+  if (!trailer) {
+    app.innerHTML = '<div id="billboard"></div><div id="shelf"></div>';
+    trailer = mountTrailers($('#billboard'));
+  }
+  const shelf = $('#shelf'), term = search.value.trim();
+  trailer.hide(!!term);
+  trailer.latest(videos?.[0]);
+  if (!videos) return shelf.innerHTML = skeletons();
+  if (!videos.length) return blank('The grimoire is empty', 'New videos appear here as soon as they are published.', shelf);
+  const list = videos.filter(matches);
+  if (!list.length) return noResults(shelf);
+  shelf.innerHTML = `<h2>${term ? 'Search results' : 'All videos'}</h2><div class="grid">${list.map(card).join('')}</div>`;
 }
 
 const sameTitle = (a, b) => a.title.trim().toLowerCase() === b.title.trim().toLowerCase();
@@ -63,16 +149,17 @@ function render() {
   player?.destroy(); player = null;
   const start = autostart; autostart = false;
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', (a.hash === '#/downloads') === (page() === 'downloads')));
+  if (page() !== 'downloads' && page() !== 'watch') return home();
+  trailer?.destroy(); trailer = null;
   if (page() === 'downloads') return downloads();
-  if (!videos) return app.innerHTML = `<div class="grid">${'<div class="skel"></div>'.repeat(8)}</div>`;
-  if (page() === 'watch') return watch(location.hash.split('/')[2], start);
-  home();
+  if (!videos) return app.innerHTML = skeletons();
+  watch(location.hash.split('/')[2], start);
 }
 
 async function load() {
   const { data, error } = await db.from('videos').select(FIELDS).order('created_at', { ascending: false });
   if (error) {
-    if (!videos && page() !== 'downloads') blank('The grimoire won’t open', 'Check your connection, then <a href="" onclick="location.reload();return false">try again</a>.');
+    if (!videos && page() !== 'downloads') blank('The grimoire won’t open', 'Check your connection, then <a href="" onclick="location.reload();return false">try again</a>.', $('#shelf') || app);
     return;
   }
   const first = !videos, changed = JSON.stringify(data) !== JSON.stringify(videos);
@@ -82,6 +169,7 @@ async function load() {
 
 addEventListener('hashchange', () => {
   player?.destroy(); player = null;
+  trailer?.destroy(); trailer = null;
   const slash = $('#slash');
   slash.classList.remove('go'); void slash.offsetWidth; slash.classList.add('go');
   clearTimeout(pending);

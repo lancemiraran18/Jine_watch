@@ -6,7 +6,12 @@ const ICONS = {
   sound: 'M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14',
   muted: 'M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6',
   cc: 'M3 5h18v14H3zM7 11h3M13 11h4M7 15h5M15 15h2',
-  full: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5'
+  full: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5',
+  back: 'M11 17l-5-5 5-5M18 17l-5-5 5-5',
+  fwd: 'M13 7l5 5-5 5M6 7l5 5-5 5',
+  settings: 'M4 7h10M18 7h2M14 5v4M4 17h4M12 17h8M8 15v4',
+  pip: 'M3 5h18v14H3zM12 12h6v4h-6z',
+  wide: 'M2 7h20v10H2z'
 };
 const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 
@@ -14,24 +19,41 @@ const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><pat
 function mountPlayer(box, v, { next, go, autostart } = {}) {
   let idleTimer, countTimer, wasIdle, saved = 0, dead = false, subs, subUrl;
   box.classList.add('loading');
+  const sources = [['orig', v.file_id, 'Original'], ['720', v.file_720, '720p'], ['480', v.file_480, '480p']].filter(x => x[1]);
+  let cur = sources.find(x => x[0] === store.get('quality', 'orig')) || sources[0], resume = null, noteTimer;
+  const rates = [0.5, 0.75, 1, 1.25, 1.5, 2];
+  const btn = (a, name, text, cls = '') => `<button type="button" data-a="${a}" class="${cls}" aria-label="${text}" title="${text}">${icon(name)}</button>`;
+  const opts = (list, on) => list.map(([val, text]) => `<option value="${val}" ${val == on ? 'selected' : ''}>${text}</option>`).join('');
   box.innerHTML = `
-    <video playsinline preload="metadata" poster="${Drive.thumb(v.file_id, 1280)}" src="${Drive.stream(v.file_id)}"></video>
+    <video playsinline preload="metadata" poster="${Drive.thumb(v.file_id, 1280)}" src="${Drive.stream(cur[1])}"></video>
+    <div class="spin" hidden></div>
+    <div class="mid">${btn('back', 'back', 'Back 10 seconds')}${btn('play', 'play', 'Play or pause')}${btn('fwd', 'fwd', 'Forward 10 seconds')}</div>
+    <p class="note" role="status" hidden></p>
+    <button type="button" class="btn skip" data-a="intro" hidden>Skip intro</button>
+    <div class="menu" hidden>
+      <label>Quality <select data-s="quality">${opts(sources.map(x => [x[0], x[2]]), cur[0])}</select></label>
+      <label>Speed <select data-s="rate">${opts(rates.map(r => [r, r + 'x']), store.get('rate', 1))}</select></label>
+      <label>Subtitle size <select data-s="cue">${opts([['s', 'Small'], ['m', 'Normal'], ['l', 'Large']], store.get('cue', 'm'))}</select></label>
+    </div>
     <div class="controls">
       <input class="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+      <div class="buf"><i></i></div>
       <div class="bar">
-        <button type="button" data-a="play" aria-label="Play or pause">${icon('play')}</button>
-        ${next ? `<button type="button" data-a="next" aria-label="Next video">${icon('next')}</button>` : ''}
+        ${btn('play', 'play', 'Play or pause (k)', 'fine')}${btn('back', 'back', 'Back 10 seconds (j)', 'fine')}${btn('fwd', 'fwd', 'Forward 10 seconds (l)', 'fine')}
+        ${next ? btn('next', 'next', 'Next video (n)') : ''}
         <span class="time">0:00 / 0:00</span>
-        <button type="button" data-a="mute" aria-label="Mute">${icon('sound')}</button>
+        ${btn('mute', 'sound', 'Mute (m)')}
         <input class="vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
-        <button type="button" data-a="cc" aria-label="Subtitles" aria-pressed="true" hidden>${icon('cc')}</button>
-        <select aria-label="Playback speed">${[0.5, 0.75, 1, 1.25, 1.5, 2].map(r => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${r}x</option>`).join('')}</select>
-        <button type="button" data-a="full" aria-label="Fullscreen">${icon('full')}</button>
+        <button type="button" data-a="cc" aria-label="Subtitles" title="Subtitles (c)" aria-pressed="true" hidden>${icon('cc')}</button>
+        ${btn('menu', 'settings', 'Settings')}
+        ${document.pictureInPictureEnabled ? btn('pip', 'pip', 'Picture in picture (p)') : ''}
+        ${btn('theater', 'wide', 'Theater mode (t)')}
+        ${btn('full', 'full', 'Fullscreen (f)')}
       </div>
     </div>
     <div class="overlay" hidden></div>`;
   const q = s => box.querySelector(s);
-  const vid = q('video'), seek = q('.seek'), over = q('.overlay');
+  const vid = q('video'), seek = q('.seek'), over = q('.overlay'), menu = q('.menu');
 
   const fmt = t => {
     t = Math.floor(t || 0);
@@ -41,7 +63,7 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   const wake = () => {
     box.classList.remove('idle');
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { if (!vid.paused && !q('.controls :focus-visible')) box.classList.add('idle'); }, 2500);
+    idleTimer = setTimeout(() => { if (!vid.paused && menu.hidden && !q('.controls :focus-visible')) box.classList.add('idle'); }, 2500);
   };
   const cancel = () => { clearInterval(countTimer); over.hidden = true; };
   const toggle = () => vid.paused ? vid.play().catch(() => {}) : vid.pause();
@@ -49,7 +71,7 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   const mute = () => { vid.muted = !vid.muted; };
   const full = () => {
     if (document.fullscreenElement) document.exitFullscreen();
-    else if (box.requestFullscreen) box.requestFullscreen();
+    else if (box.requestFullscreen) box.requestFullscreen().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
     else vid.webkitEnterFullscreen?.(); // iPhone
   };
 
@@ -59,31 +81,67 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     q('[data-a=cc]').setAttribute('aria-pressed', on);
   };
 
-  box.onpointerdown = () => { wasIdle = box.classList.contains('idle'); wake(); };
+  const intro = v.intro_at;
+  // shortcut: assumes a 90 s opening, add an intro_end column if some differ.
+  const skipIntro = () => { vid.currentTime = intro + 90; };
+  const pip = () => document.pictureInPictureElement ? document.exitPictureInPicture() : vid.requestPictureInPicture?.().catch(() => {});
+  const theater = () => box.closest('.watch')?.classList.toggle('theater');
+  const volume = d => { vid.volume = Math.max(0, Math.min(1, vid.volume + d)); vid.muted = false; q('.vol').value = vid.volume; };
+  const setRate = r => { vid.defaultPlaybackRate = vid.playbackRate = r; store.set('rate', r); q('[data-s=rate]').value = r; };
+  const stepRate = d => setRate(rates[Math.max(0, Math.min(rates.length - 1, rates.indexOf(vid.playbackRate) + d))]);
+  const setQuality = key => {
+    resume ||= { at: vid.currentTime, play: !vid.paused };
+    cur = sources.find(x => x[0] === key) || sources[0];
+    q('[data-s=quality]').value = cur[0];
+    vid.src = Drive.stream(cur[1]);
+  };
+  vid.volume = store.get('volume', 1);
+  q('.vol').value = vid.volume;
+  vid.defaultPlaybackRate = vid.playbackRate = store.get('rate', 1);
+  vid.dataset.cue = store.get('cue', 'm');
+
+  let touch = false, lastTap = 0, lastSide = 0;
+  box.onpointerdown = e => { touch = e.pointerType !== 'mouse'; wasIdle = box.classList.contains('idle'); wake(); };
   box.onpointermove = box.onfocusin = wake;
   box.onclick = e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
-    if (a) ({ play: toggle, mute, full, cc, next: () => go(next) })[a]();
-    else if (e.target === vid && !wasIdle) toggle(); // first tap on hidden controls only reveals them
+    if (a !== 'menu' && !e.target.closest('.menu')) menu.hidden = true;
+    if (a) ({ play: toggle, mute, full, cc, next: () => go(next), back: () => skip(-10), fwd: () => skip(10), intro: skipIntro, pip, theater, menu: () => { menu.hidden = !menu.hidden; } })[a]();
+    else if (e.target !== vid) return;
+    else if (!touch) { if (!wasIdle) toggle(); } // first tap on hidden controls only reveals them
+    else {
+      // touch: double tap on a side skips 10 s, single tap shows or hides the controls
+      const r = box.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, side = x < .35 ? -1 : x > .65 ? 1 : 0;
+      if (side && side === lastSide && e.timeStamp - lastTap < 350) skip(side * 10);
+      else if (!wasIdle) box.classList.add('idle');
+      lastTap = e.timeStamp; lastSide = side;
+    }
   };
+  box.ondblclick = e => { if (!touch && e.target === vid) full(); };
   vid.onplay = vid.onpause = () => {
-    q('[data-a=play]').innerHTML = icon(vid.paused ? 'play' : 'pause');
+    box.querySelectorAll('[data-a=play]').forEach(b => { b.innerHTML = icon(vid.paused ? 'play' : 'pause'); });
     if (!vid.paused) cancel();
     wake();
   };
-  vid.onvolumechange = () => { q('[data-a=mute]').innerHTML = icon(vid.muted || !vid.volume ? 'muted' : 'sound'); };
+  vid.onvolumechange = () => { q('[data-a=mute]').innerHTML = icon(vid.muted || !vid.volume ? 'muted' : 'sound'); store.set('volume', vid.volume); };
   vid.ontimeupdate = () => {
+    q('[data-a=intro]').hidden = !(intro != null && vid.currentTime >= intro && vid.currentTime < intro + 90);
     seek.value = vid.currentTime / vid.duration * 1000 || 0;
     q('.time').textContent = `${fmt(vid.currentTime)} / ${fmt(vid.duration)}`;
     if (v.id && Math.abs(vid.currentTime - saved) > 3) store.set('pos:' + v.id, saved = vid.currentTime);
   };
   vid.onloadedmetadata = () => {
     box.classList.remove('loading');
-    const at = store.get('pos:' + v.id, 0);
+    const at = resume?.at || store.get('pos:' + v.id, 0);
     if (at > 5 && at < vid.duration - 10) vid.currentTime = at;
     vid.ontimeupdate();
-    if (autostart) vid.play().catch(() => {});
+    if (resume ? resume.play : autostart) vid.play().catch(() => {});
+    resume = null;
+    if (cur[0] === 'orig' && vid.videoHeight) q('[data-s=quality] option').textContent = `Original (${vid.videoHeight}p)`;
   };
+  vid.onprogress = () => { const b = vid.buffered; q('.buf i').style.width = (b.length ? b.end(b.length - 1) / vid.duration * 100 : 0) + '%'; };
+  vid.onwaiting = () => { q('.spin').hidden = false; };
+  vid.onplaying = vid.oncanplay = () => { q('.spin').hidden = true; };
   vid.onended = () => {
     if (v.id) store.set('pos:' + v.id, 0);
     if (!next || !store.get('autoplay', false)) return;
@@ -98,6 +156,14 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   };
   // Direct stream failed: blocked file gets a message, anything else gets Drive's preview player.
   vid.onerror = async () => {
+    q('.spin').hidden = true;
+    if (cur[0] !== 'orig') {
+      const note = q('.note');
+      note.textContent = `${cur[2]} didn’t load. Playing the original.`;
+      note.hidden = false;
+      noteTimer = setTimeout(() => { note.hidden = true; }, 4000);
+      return setQuality('orig');
+    }
     let reason = '', why = 'This browser can’t play the file. Use MP4 with H.264 video and AAC audio.';
     try {
       const r = await fetch(Drive.stream(v.file_id), { headers: { Range: 'bytes=0-1' } });
@@ -113,7 +179,17 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   };
   seek.oninput = () => { if (vid.duration) vid.currentTime = seek.value / 1000 * vid.duration; };
   q('.vol').oninput = e => { vid.volume = e.target.value; vid.muted = false; };
-  q('select').onchange = e => { vid.playbackRate = e.target.value; };
+  menu.onchange = e => {
+    const { s } = e.target.dataset, val = e.target.value;
+    if (s === 'quality') { store.set('quality', val); setQuality(val); }
+    if (s === 'rate') setRate(Number(val));
+    if (s === 'cue') { store.set('cue', val); vid.dataset.cue = val; }
+  };
+  // lock screen and headphone buttons
+  const media = navigator.mediaSession, actions = { play: () => vid.play(), pause: () => vid.pause(), seekbackward: () => skip(-10), seekforward: () => skip(10), nexttrack: next ? () => go(next) : null };
+  const bind = on => Object.entries(actions).forEach(([k, f]) => { try { media?.setActionHandler(k, on ? f : null); } catch {} });
+  if (media) media.metadata = new MediaMetadata({ title: v.title, artist: label(v) || 'JINE', artwork: [{ src: Drive.thumb(v.file_id, 512) }] });
+  bind(true);
 
   // Subtitles live in the video's database row; list queries leave them out to stay small.
   (async () => {
@@ -134,7 +210,11 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     cancel,
     key(e) {
       const k = e.key.toLowerCase();
-      const act = { ' ': toggle, f: full, m: mute, arrowleft: () => skip(-5), arrowright: () => skip(5) }[k];
+      const act = { ' ': toggle, k: toggle, f: full, m: mute, j: () => skip(-10), l: () => skip(10), arrowleft: () => skip(-5), arrowright: () => skip(5),
+        arrowup: () => volume(.1), arrowdown: () => volume(-.1), c: () => subs && cc(), p: pip, t: theater, n: () => next && go(next), '>': () => stepRate(1), '<': () => stepRate(-1) }[k]
+        || (/^\d$/.test(k) && (() => { vid.currentTime = vid.duration * k / 10 || 0; }));
+      // up and down keep scrolling the page unless the player has focus
+      if ((k === 'arrowup' || k === 'arrowdown') && !box.contains(document.activeElement)) return;
       if (!act || !vid.isConnected) return;
       if (k === ' ' && e.target.closest('button,a,input[type=checkbox]')) return;
       if (k.startsWith('arrow') && e.target.type === 'range') return;
@@ -142,7 +222,7 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     },
     destroy() {
       dead = true;
-      clearTimeout(idleTimer); cancel();
+      clearTimeout(idleTimer); clearTimeout(noteTimer); cancel(); bind(false);
       if (v.id && vid.currentTime > 5) store.set('pos:' + v.id, vid.currentTime);
       vid.onerror = null; vid.pause(); vid.removeAttribute('src'); vid.load();
       if (subUrl) URL.revokeObjectURL(subUrl);
