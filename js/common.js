@@ -27,3 +27,10 @@ console.assert(['/file/d/abcdefghij_1234567890/view', '/open?id=abcdefghij_12345
 const CLOVER = `<svg viewBox="-50 -50 100 100" aria-hidden="true">${[0, 72, 144, 216, 288].map(a =>
   `<path transform="rotate(${a})" d="M0-3C-8-13-25-24-18-39Q-10-48 0-37Q10-48 18-39C25-24 8-13 0-3Z"/>`).join('')}<circle r="5"/></svg>`;
 document.querySelectorAll('.clover').forEach(el => el.innerHTML = CLOVER);
+
+// SRT differs from VTT in the header and the decimal mark; {\an8}-style tags would show as text
+const toVtt = text => {
+  const t = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\{\\[^}]*\}/g, '');
+  return t.startsWith('WEBVTT') ? t : 'WEBVTT\n\n' + t.replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, '$1.$2');
+};
+console.assert(toVtt('1\r\n00:00:01,000 --> 00:00:02,500\r\n{\\an8}Hi, you') === 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.500\nHi, you', 'toVtt is broken');

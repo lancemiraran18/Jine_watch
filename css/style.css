@@ -74,3 +74,6 @@ form{display:grid;gap:.7rem}
 @media(min-width:980px){.watch{grid-template-columns:minmax(0,1fr) 330px}}
 @media(max-width:600px){.controls .vol{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}#slash{display:none}}
+.bar [aria-pressed=true]{color:var(--gold)}
+.player:not(.idle) video::-webkit-media-text-track-container{transform:translateY(-4rem)}
+@media(max-width:600px){.bar button,.bar select{padding:.45rem .3rem}}

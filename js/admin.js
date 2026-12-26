@@ -19,8 +19,10 @@ function values() {
   const f = Object.fromEntries(new FormData(form));
   const file_id = Drive.id(f.link), title = f.title.trim();
   if (!file_id || !title) { msg(file_id ? 'Add a title.' : 'That isn’t a Google Drive file link.'); return null; }
+  const subtitle = f.subtitle.trim(), subtitle_id = subtitle ? Drive.id(subtitle) : null;
+  if (subtitle && !subtitle_id) { msg('The subtitle link isn’t a Google Drive file link.'); return null; }
   const num = x => x === '' ? null : Number(x);
-  return { file_id, title, season: num(f.season), episode: num(f.episode), description: f.description.trim() };
+  return { file_id, subtitle_id, title, season: num(f.season), episode: num(f.episode), description: f.description.trim() };
 }
 function clearPreview() {
   player?.destroy(); player = null;
@@ -72,6 +74,7 @@ $('#list').onclick = async e => {
     form.reset();
     editing = edit;
     form.elements.link.value = Drive.view(v.file_id);
+    if (v.subtitle_id) form.elements.subtitle.value = Drive.view(v.subtitle_id);
     for (const k of ['title', 'season', 'episode', 'description']) form.elements[k].value = v[k] ?? '';
     save.textContent = 'Save changes';
     $('#formTitle').textContent = 'Edit video';
