@@ -9,21 +9,28 @@ const store = {
   set(key, value) { try { localStorage.setItem('jine:' + key, JSON.stringify(value)); } catch {} }
 };
 
+// A video is a Drive file id or a full https://archive.org/download/<item>/<file> link.
+const IA = 'https://archive.org/download/';
+const isIA = s => String(s).startsWith(IA);
+const iaItem = s => s.slice(IA.length).split('/')[0];
+
 const Drive = {
   id(text) {
     const s = String(text).trim();
+    if (/^https:\/\/archive\.org\/download\/[\w.-]+\/[^?#\s"'<>\\]+\.(mp4|m4v|webm)$/i.test(s)) return s;
     return (s.match(/(?:\/d\/|[?&]id=)([\w-]{10,})/) || s.match(/^([\w-]{20,})$/))?.[1] ?? null;
   },
-  stream: id => `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${JINE.GOOGLE_API_KEY}`,
-  download: id => `https://drive.usercontent.google.com/download?id=${id}&export=download`,
-  thumb: (id, width = 640) => `https://drive.google.com/thumbnail?id=${id}&sz=w${width}`,
-  backup: id => `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`,
+  stream: id => isIA(id) ? id : `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${JINE.GOOGLE_API_KEY}`,
+  download: id => isIA(id) ? `/api/download?file=${encodeURIComponent(id.slice(IA.length))}` : `https://drive.usercontent.google.com/download?id=${id}&export=download`,
+  thumb: (id, width = 640) => isIA(id) ? `https://archive.org/services/img/${iaItem(id)}` : `https://drive.google.com/thumbnail?id=${id}&sz=w${width}`,
+  backup: id => isIA(id) ? id : `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`,
   preview: id => `https://drive.google.com/file/d/${id}/preview`,
-  view: id => `https://drive.google.com/file/d/${id}/view`
+  view: id => isIA(id) ? `https://archive.org/details/${iaItem(id)}` : `https://drive.google.com/file/d/${id}/view`
 };
 // self-check for the link parser (shows in the browser console only if it breaks)
 console.assert(['/file/d/abcdefghij_1234567890/view', '/open?id=abcdefghij_1234567890', '/uc?export=download&id=abcdefghij_1234567890']
   .every(p => Drive.id('https://drive.google.com' + p) === 'abcdefghij_1234567890') && Drive.id('https://example.com') === null, 'Drive.id is broken');
+console.assert(Drive.id(IA + 'my-item/ep%201.mp4') === IA + 'my-item/ep%201.mp4' && Drive.id('https://archive.org/details/my-item') === null, 'archive.org links are broken');
 
 // original five-leaf clover: one heart-shaped leaf, rotated five times
 const CLOVER = `<svg viewBox="-50 -50 100 100" aria-hidden="true">${[0, 72, 144, 216, 288].map(a =>

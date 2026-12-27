@@ -49,7 +49,7 @@ function showLink() {
   $('#linkInfo').hidden = !value;
   linkImg.hidden = !id;
   if (id) linkImg.src = Drive.thumb(id, 320);
-  linkText.textContent = id ? 'Drive file found. Share it as “Anyone with the link”.' : 'This isn’t a Drive file link yet.';
+  linkText.textContent = !id ? 'This isn’t a video link yet.' : isIA(id) ? 'Internet Archive video found.' : 'Drive file found. Share it as “Anyone with the link”.';
 }
 linkImg.onerror = () => { linkImg.hidden = true; linkText.textContent = 'No thumbnail. Check that the file is shared as “Anyone with the link”.'; };
 form.elements.link.oninput = showLink;
@@ -57,12 +57,12 @@ form.elements.link.oninput = showLink;
 function values() {
   const f = Object.fromEntries(new FormData(form));
   const file_id = Drive.id(f.link), title = f.title.trim();
-  if (!file_id || !title) { msg(file_id ? 'Add a title.' : 'That isn’t a Google Drive file link.'); return null; }
+  if (!file_id || !title) { msg(file_id ? 'Add a title.' : 'Paste a Drive file link or an archive.org/download/… video link.'); return null; }
   const alt = {};
   for (const q of ['720', '480']) {
     const link = f['link' + q].trim();
     alt['file_' + q] = link ? Drive.id(link) : null;
-    if (link && !alt['file_' + q]) { msg(`The ${q}p link isn’t a Google Drive file link.`); return null; }
+    if (link && !alt['file_' + q]) { msg(`The ${q}p link isn’t a video link.`); return null; }
   }
   const intro = f.intro.trim();
   if (intro && !/^(\d+:)?\d+$/.test(intro)) { msg('Write the intro start as m:ss, for example 1:05.'); return null; }
@@ -150,8 +150,9 @@ $('#list').onclick = async e => {
     kept = data.subtitles;
     $('#nosubsBox').hidden = !kept;
     if (kept) subInfo(`${countLines(kept)} lines saved. Drop a file to replace them.`);
-    form.elements.link.value = Drive.view(v.file_id);
-    for (const q of ['720', '480']) form.elements['link' + q].value = v['file_' + q] ? Drive.view(v['file_' + q]) : '';
+    const linkOf = id => isIA(id) ? id : Drive.view(id);
+    form.elements.link.value = linkOf(v.file_id);
+    for (const q of ['720', '480']) form.elements['link' + q].value = v['file_' + q] ? linkOf(v['file_' + q]) : '';
     form.elements.intro.value = v.intro_at ?? '';
     for (const k of ['title', 'season', 'episode', 'episode_title', 'description']) form.elements[k].value = v[k] ?? '';
     $('#extras').open = !!(v.file_720 || v.file_480 || v.intro_at != null);
@@ -160,7 +161,7 @@ $('#list').onclick = async e => {
     showLink();
     form.scrollIntoView({ behavior: 'smooth' });
   }
-  if (del && confirm('Delete this video from JINE? The file stays in your Drive.')) {
+  if (del && confirm('Delete this video from JINE? The uploaded file is not deleted.')) {
     const { data, error } = await db.from('videos').delete().eq('id', del).select('id');
     msg(error?.message || (data.length ? 'Deleted.' : 'Blocked: not the admin.'));
     if (del === editing) form.reset();

@@ -26,7 +26,7 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   const btn = (a, name, text, cls = '') => `<button type="button" data-a="${a}" class="${cls}" aria-label="${text}" title="${text}">${icon(name)}</button>`;
   const opts = (list, on) => list.map(([val, text]) => `<option value="${val}" ${val == on ? 'selected' : ''}>${text}</option>`).join('');
   box.innerHTML = `
-    <video playsinline preload="metadata" poster="${Drive.thumb(v.file_id, 1280)}" src="${Drive.stream(cur[1])}"></video>
+    <video playsinline preload="metadata" ${isIA(v.file_id) ? '' : `poster="${Drive.thumb(v.file_id, 1280)}"`} src="${Drive.stream(cur[1])}"></video>
     <div class="subs"><span hidden></span></div>
     <div class="subs top"><span hidden></span></div>
     <div class="spin" hidden></div>
@@ -257,6 +257,11 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     }
     // The API host can be blocked by an extension, a VPN or Google's rate limit, so try Drive's download host once
     if (!backup) { backup = true; resume ||= { at: vid.currentTime, play: autostart || !vid.paused }; vid.src = source(cur[1]); return; }
+    if (isIA(v.file_id)) {
+      box.classList.remove('loading', 'idle');
+      box.innerHTML = `<div class="overlay"><h3>This video didn’t load</h3><p>Internet Archive may be slow or down, or the file was removed. Use MP4 with H.264 video and AAC audio.</p><a class="btn red" href="${Drive.view(v.file_id)}" target="_blank" rel="noopener">Open on Internet Archive</a></div>`;
+      return;
+    }
     let reason = '', why = 'This browser can’t play the file. Use MP4 with H.264 video and AAC audio.';
     try {
       const r = await fetch(Drive.stream(v.file_id), { headers: { Range: 'bytes=0-1' } });

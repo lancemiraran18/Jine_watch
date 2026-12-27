@@ -21,7 +21,7 @@
   <div id="panel" hidden>
     <form id="pub" class="box">
       <h2 id="formTitle">Add a video</h2>
-      <label>Google Drive link <input name="link" placeholder="https://drive.google.com/file/d/…" required></label>
+      <label>Video link <input name="link" placeholder="https://archive.org/download/… or a Drive link" required></label>
       <div id="linkInfo" class="linkinfo" hidden><img alt="" referrerpolicy="no-referrer"><span></span></div>
       <label>Title <input name="title" required></label>
       <div class="pair">
@@ -38,8 +38,8 @@
       <label class="check" id="nosubsBox" hidden><input type="checkbox" name="nosubs"> Remove current subtitles</label>
       <details id="extras">
         <summary>Extra qualities and Skip intro</summary>
-        <label>720p Drive link <input name="link720"></label>
-        <label>480p Drive link <input name="link480"></label>
+        <label>720p link <input name="link720"></label>
+        <label>480p link <input name="link480"></label>
         <label>Intro starts at <input name="intro" placeholder="1:05"></label>
       </details>
       <div class="row"><button class="btn red" id="save">Preview</button><button class="btn" type="reset" id="clear">Clear</button></div>
