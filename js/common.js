@@ -12,20 +12,21 @@ const store = {
 // A video is a Drive file id or a full https://archive.org/download/<item>/<file> link.
 const IA = 'https://archive.org/download/';
 const isIA = s => String(s).startsWith(IA);
+const isURL = s => String(s).startsWith('https://');
 const iaItem = s => s.slice(IA.length).split('/')[0];
 
 const Drive = {
   id(text) {
     const s = String(text).trim();
-    if (/^https:\/\/archive\.org\/download\/[\w.-]+\/[^?#\s"'<>\\]+\.(mp4|m4v|webm)$/i.test(s)) return s;
+    if (/^https:\/\/[^?#\s"'<>\\]+\.(mp4|m4v|webm)$/i.test(s)) return s;
     return (s.match(/(?:\/d\/|[?&]id=)([\w-]{10,})/) || s.match(/^([\w-]{20,})$/))?.[1] ?? null;
   },
-  stream: id => isIA(id) ? id : `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${JINE.GOOGLE_API_KEY}`,
-  download: id => isIA(id) ? `/api/download?file=${encodeURIComponent(id.slice(IA.length))}` : `https://drive.usercontent.google.com/download?id=${id}&export=download`,
-  thumb: (id, width = 640) => isIA(id) ? `https://archive.org/services/img/${iaItem(id)}` : `https://drive.google.com/thumbnail?id=${id}&sz=w${width}`,
-  backup: id => isIA(id) ? id : `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`,
+  stream: id => isURL(id) ? id : `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${JINE.GOOGLE_API_KEY}`,
+  download: id => isIA(id) ? `/api/download?file=${encodeURIComponent(id.slice(IA.length))}` : isURL(id) ? id : `https://drive.usercontent.google.com/download?id=${id}&export=download`,
+  thumb: (id, width = 640) => isIA(id) ? `https://archive.org/services/img/${iaItem(id)}` : isURL(id) ? id.replace(/\.\w+$/, '.jpg') : `https://drive.google.com/thumbnail?id=${id}&sz=w${width}`,
+  backup: id => isURL(id) ? id : `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`,
   preview: id => `https://drive.google.com/file/d/${id}/preview`,
-  view: id => isIA(id) ? `https://archive.org/details/${iaItem(id)}` : `https://drive.google.com/file/d/${id}/view`
+  view: id => isIA(id) ? `https://archive.org/details/${iaItem(id)}` : isURL(id) ? id : `https://drive.google.com/file/d/${id}/view`
 };
 // self-check for the link parser (shows in the browser console only if it breaks)
 console.assert(['/file/d/abcdefghij_1234567890/view', '/open?id=abcdefghij_1234567890', '/uc?export=download&id=abcdefghij_1234567890']

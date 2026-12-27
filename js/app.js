@@ -119,7 +119,7 @@ function watch(id, start) {
   app.innerHTML = `<div class="watch"><section>
     <div class="player" tabindex="0"></div>
     <h1>${esc(v.title)}</h1><p class="meta">${esc(label(v))}</p>
-    <div class="row"><button class="btn red" id="dl">Download</button><a class="btn" href="${Drive.view(v.file_id)}" target="_blank" rel="noopener">${isIA(v.file_id) ? 'Open on Internet Archive' : 'Open in Drive'}</a><label><input type="checkbox" id="auto"> Autoplay next</label></div>
+    <div class="row"><button class="btn red" id="dl">Download</button>${isURL(v.file_id) && !isIA(v.file_id) ? '' : `<a class="btn" href="${Drive.view(v.file_id)}" target="_blank" rel="noopener">${isIA(v.file_id) ? 'Open on Internet Archive' : 'Open in Drive'}</a>`}<label><input type="checkbox" id="auto"> Autoplay next</label></div>
     <p class="desc">${esc(v.description)}</p></section>
     <aside class="list"><h2>Up Next</h2>${queue.map(card).join('') || '<p>Nothing else yet.</p>'}</aside></div>`;
   $('#dl').onclick = () => download(v);

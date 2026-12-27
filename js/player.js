@@ -257,9 +257,9 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     }
     // The API host can be blocked by an extension, a VPN or Google's rate limit, so try Drive's download host once
     if (!backup) { backup = true; resume ||= { at: vid.currentTime, play: autostart || !vid.paused }; vid.src = source(cur[1]); return; }
-    if (isIA(v.file_id)) {
+    if (isURL(v.file_id)) {
       box.classList.remove('loading', 'idle');
-      box.innerHTML = `<div class="overlay"><h3>This video didn’t load</h3><p>Internet Archive may be slow or down, or the file was removed. Use MP4 with H.264 video and AAC audio.</p><a class="btn red" href="${Drive.view(v.file_id)}" target="_blank" rel="noopener">Open on Internet Archive</a></div>`;
+      box.innerHTML = `<div class="overlay"><h3>This video didn’t load</h3><p>The video host may be slow, or the file was removed. Use MP4 with H.264 video and AAC audio.</p><a class="btn red" href="${Drive.view(v.file_id)}" target="_blank" rel="noopener">Open video file</a></div>`;
       return;
     }
     let reason = '', why = 'This browser can’t play the file. Use MP4 with H.264 video and AAC audio.';

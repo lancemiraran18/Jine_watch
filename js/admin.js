@@ -49,7 +49,7 @@ function showLink() {
   $('#linkInfo').hidden = !value;
   linkImg.hidden = !id;
   if (id) linkImg.src = Drive.thumb(id, 320);
-  linkText.textContent = !id ? 'This isn’t a video link yet.' : isIA(id) ? 'Internet Archive video found.' : 'Drive file found. Share it as “Anyone with the link”.';
+  linkText.textContent = !id ? 'This isn’t a video link yet.' : isIA(id) ? 'Internet Archive video found.' : isURL(id) ? 'Direct video link found.' : 'Drive file found. Share it as “Anyone with the link”.';
 }
 linkImg.onerror = () => { linkImg.hidden = true; linkText.textContent = 'No thumbnail. Check that the file is shared as “Anyone with the link”.'; };
 form.elements.link.oninput = showLink;
@@ -57,7 +57,7 @@ form.elements.link.oninput = showLink;
 function values() {
   const f = Object.fromEntries(new FormData(form));
   const file_id = Drive.id(f.link), title = f.title.trim();
-  if (!file_id || !title) { msg(file_id ? 'Add a title.' : 'Paste a Drive file link or an archive.org/download/… video link.'); return null; }
+  if (!file_id || !title) { msg(file_id ? 'Add a title.' : 'Paste a Drive file link or a direct .mp4 link.'); return null; }
   const alt = {};
   for (const q of ['720', '480']) {
     const link = f['link' + q].trim();
