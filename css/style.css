@@ -155,3 +155,12 @@ form{display:grid;gap:.75rem}
 .admin header .logo{margin-right:auto}
 .admin header .meta{margin:0}
 @media(max-width:420px){.admin header .meta{display:none}}
+.sync{display:grid;gap:8px}
+.sync p{margin:0;opacity:.8}
+.lines{position:relative;display:grid;max-height:160px;overflow:auto;border:1px solid #c9a22766;border-radius:4px}
+.lines button{padding:8px;background:none;color:var(--bone);border:0;border-bottom:1px solid #ffffff17;font:inherit;text-align:left;cursor:pointer}
+.lines button:hover,.lines button:focus-visible{background:#ffffff17}
+.nudge{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.nudge .btn{padding:8px 0}
+.box .player label{display:flex;gap:16px}
+.box .player input{background:none}

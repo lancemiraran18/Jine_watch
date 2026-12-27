@@ -37,13 +37,18 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
       <label>Quality <select data-s="quality">${opts(sources.map(x => [x[0], x[2]]), cur[0])}</select></label>
       <label>Speed <select data-s="rate">${opts(rates.map(r => [r, r + 'x']), store.get('rate', 1))}</select></label>
       <fieldset class="subset" hidden><legend>Subtitles</legend>
+        <div class="sync">
+          <b>Sync: <output></output></b>
+          <p>Pause as someone starts a line, then tap that line. If it drifts later, do it again there.</p>
+          <div class="lines"></div>
+          <div class="nudge">${[-0.5, -0.1, 0.1, 0.5].map(d => `<button type="button" class="btn" data-nudge="${d}">${d > 0 ? '+' : ''}${d}s</button>`).join('')}</div>
+        </div>
         <label>Size <select data-s="size">${opts([[0.75, 'Small'], [1, 'Normal'], [1.35, 'Large'], [1.75, 'Extra large']], 1)}</select></label>
         <label>Text color <input type="color" data-s="color"></label>
         <label>Background <input type="range" data-s="bg" min="0" max="100" step="5"></label>
         <label>Edge <select data-s="edge">${opts([['shadow', 'Shadow'], ['outline', 'Outline'], ['none', 'None']])}</select></label>
         <label>Font <select data-s="font">${opts([['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono']])}</select></label>
         <label>Height <input type="range" data-s="pos" min="2" max="80"></label>
-        <label>Delay <input type="range" data-s="delay" min="-15" max="15" step="0.5"><output></output></label>
         <button type="button" class="btn" data-a="reset">Reset subtitles</button>
       </fieldset>
       <button type="button" class="btn" data-a="menu">Done</button>
@@ -88,50 +93,85 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     else vid.webkitEnterFullscreen?.(); // iPhone
   };
 
-  // Subtitles are drawn by the page so every style works the same in all browsers.
+  // Subtitles are drawn by the page from the video clock, so they stay in step in every browser.
   const DEFAULTS = { size: 1, color: '#ffffff', bg: 50, edge: 'shadow', font: 'sans', pos: 6 };
-  let look = { ...DEFAULTS, ...store.get('subs', {}) }, delay = store.get('delay:' + v.id, 0), ccOn = true, native = false;
+  let look = { ...DEFAULTS, ...store.get('subs', {}) }, ccOn = true, native = false, nativeTrack, frame, shown;
+  let cues = [], sync = { rate: 1, shift: 0 }, subKey;
   const layers = [...box.querySelectorAll('.subs')];
+  const toVideo = t => t * sync.rate + sync.shift;
+  const toSub = t => (t - sync.shift) / sync.rate;
+  const plain = text => new VTTCue(0, 1, text).getCueAsHTML();
   const paint = () => {
-    const cues = ccOn && !native ? [...(subs?.activeCues || [])] : [];
+    const t = toSub(vid.currentTime);
+    const active = ccOn && !native ? cues.filter(c => c.start <= t && t < c.end) : [];
+    const sample = !active.length && cues.length > 0 && !native && !menu.hidden;
+    const now = `${active.map(c => c.n)} ${sample}`;
+    if (now === shown) return;
+    shown = now;
     layers.forEach((layer, i) => {
-      // line 0 marks text that belongs at the top, such as signs in .ass files
-      const line = layer.firstElementChild, mine = cues.filter(c => (c.line === 0) === !!i);
-      line.replaceChildren(...mine.flatMap((c, n) => n ? ['\n', c.getCueAsHTML()] : [c.getCueAsHTML()]));
-      if (!i && !cues.length && subs && !native && !menu.hidden) line.textContent = 'Subtitle preview';
+      // the second layer is the top one, for signs in .ass files
+      const line = layer.firstElementChild, mine = active.filter(c => c.top === !!i);
+      line.replaceChildren(...mine.flatMap((c, n) => n ? ['\n', plain(c.text)] : [plain(c.text)]));
+      if (!i && sample) line.textContent = 'Subtitle preview';
       line.hidden = !line.textContent;
     });
   };
+  const tick = () => { paint(); frame = requestAnimationFrame(tick); };
   const restyle = () => {
     const css = { size: look.size, color: look.color, bg: look.bg / 100, pos: look.pos + '%' };
     layers.forEach(layer => {
       for (const k in css) layer.style.setProperty('--' + k, css[k]);
       Object.assign(layer.dataset, { edge: look.edge, font: look.font });
     });
-    menu.querySelectorAll('.subset [data-s]').forEach(el => { el.value = el.dataset.s === 'delay' ? delay : look[el.dataset.s]; });
-    q('output').textContent = `${delay > 0 ? '+' : ''}${delay}s`;
+    menu.querySelectorAll('.subset [data-s]').forEach(el => { el.value = look[el.dataset.s]; });
   };
-  const retime = () => {
-    for (const c of [...(subs?.cues || [])]) {
-      c.from ??= c.startTime; c.to ??= c.endTime;
-      c.startTime = Math.max(0, c.from + delay); c.endTime = Math.max(0, c.to + delay);
-    }
-    paint();
-  };
-  const setDelay = d => { delay = d; if (v.id) store.set('delay:' + v.id, d); retime(); restyle(); };
-  const reset = () => { look = { ...DEFAULTS }; store.set('subs', look); setDelay(0); };
   // picture in picture and iPhone fullscreen show only the browser's own subtitles
   const applyCC = () => {
-    if (!subs) return;
-    subs.mode = ccOn && native ? 'showing' : 'hidden';
     q('[data-a=cc]').setAttribute('aria-pressed', ccOn);
+    if (nativeTrack) nativeTrack.mode = 'disabled';
+    if (!native || !ccOn || !cues.length) return paint();
+    nativeTrack ||= vid.addTextTrack('subtitles', 'Subtitles', 'en');
+    nativeTrack.mode = 'hidden'; // cues can only be changed while the track is enabled
+    [...nativeTrack.cues].forEach(c => nativeTrack.removeCue(c));
+    for (const c of cues) {
+      const cue = new VTTCue(Math.max(0, toVideo(c.start)), Math.max(0, toVideo(c.end)), c.text);
+      if (c.top) cue.line = 0;
+      nativeTrack.addCue(cue);
+    }
+    nativeTrack.mode = 'showing';
     paint();
   };
+  const showSync = () => {
+    const { shift, rate } = sync;
+    q('output').textContent = Math.abs(shift) < 0.05 && rate === 1 ? 'as uploaded'
+      : `${Math.abs(shift).toFixed(1)}s ${shift < 0 ? 'sooner' : 'later'}${rate === 1 ? '' : ', drift fixed'}`;
+  };
+  const setSync = next => {
+    sync = next;
+    if (v.id) store.set('sync:' + v.id, { ...sync, key: subKey });
+    showSync();
+    applyCC();
+  };
+  const nudge = d => setSync({ ...sync, shift: sync.shift + d, time: sync.time + d });
   const cc = () => { ccOn = !ccOn; applyCC(); };
+  const reset = () => { look = { ...DEFAULTS }; store.set('subs', look); restyle(); setSync({ rate: 1, shift: 0 }); };
   for (const [type, on] of [['enterpictureinpicture', true], ['leavepictureinpicture', false], ['webkitbeginfullscreen', true], ['webkitendfullscreen', false]])
     vid.addEventListener(type, () => { native = on; applyCC(); });
-  const showMenu = open => { menu.hidden = !open; paint(); };
+  // every line is listed, scrolled to the current spot, and stays still while you aim
+  const listLines = () => {
+    const list = q('.lines');
+    list.innerHTML = cues.map(c => `<button type="button" data-line="${c.n}">${new Date(c.start * 1000).toISOString().slice(11, 19)} ${esc(plain(c.text).textContent)}</button>`).join('');
+    const current = cues.findIndex(c => c.end > toSub(vid.currentTime));
+    list.scrollTop = list.children[Math.max(0, current - 1)]?.offsetTop ?? 0;
+  };
+  const showMenu = open => { menu.hidden = !open; if (open) listLines(); paint(); };
+  menu.onclick = e => {
+    const { line, nudge: step } = e.target.closest('[data-line],[data-nudge]')?.dataset ?? {};
+    if (line) setSync(syncFrom(sync, cues[line].start, vid.currentTime));
+    if (step) nudge(Number(step));
+  };
   restyle();
+  tick();
 
   const intro = v.intro_at;
   // shortcut: assumes a 90 s opening, add an intro_end column if some differ.
@@ -198,7 +238,7 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     if (!next || !store.get('autoplay', false)) return;
     let n = 5;
     over.hidden = false;
-    over.innerHTML = `<h3>Next: ${esc(next.title)}</h3><p>${label(next)}</p><p>Playing in <b>${n}</b></p><button type="button" class="btn">Cancel</button>`;
+    over.innerHTML = `<h3>Next: ${esc(next.title)}</h3><p>${esc(label(next))}</p><p>Playing in <b>${n}</b></p><button type="button" class="btn">Cancel</button>`;
     over.querySelector('button').onclick = cancel;
     countTimer = setInterval(() => {
       if (--n) over.querySelector('b').textContent = n;
@@ -238,7 +278,6 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     const { s } = e.target.dataset, val = e.target.value;
     if (s === 'quality') { store.set('quality', val); setQuality(val); }
     else if (s === 'rate') setRate(Number(val));
-    else if (s === 'delay') setDelay(Number(val));
     else if (s) { look[s] = ['color', 'edge', 'font'].includes(s) ? val : Number(val); store.set('subs', look); restyle(); }
   };
   // lock screen and headphone buttons
@@ -253,13 +292,12 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     const text = v.subtitles !== undefined ? v.subtitles
       : (await db.from('videos').select('subtitles').eq('id', v.id).maybeSingle()).data?.subtitles;
     if (!text || dead) return;
-    const track = document.createElement('track');
-    Object.assign(track, { kind: 'subtitles', label: 'Subtitles', srclang: 'en' });
-    track.src = subUrl = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
-    track.onload = retime;
-    vid.append(track);
-    subs = track.track;
-    subs.oncuechange = paint;
+    cues = parseVtt(text).map((c, n) => ({ ...c, n }));
+    if (!cues.length) return;
+    subKey = hash(text);
+    const saved = v.id && store.get('sync:' + v.id);
+    if (saved?.key === subKey) sync = saved;
+    showSync();
     applyCC();
     button.hidden = false;
     q('.subset').hidden = false;
@@ -267,10 +305,12 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
 
   return {
     cancel,
+    // the subtitles with the sync applied, or null when nothing was changed
+    retimed: () => cues.length && (sync.shift || sync.rate !== 1) ? build(cues.map(c => [toVideo(c.start), toVideo(c.end), c.text, c.top]).filter(c => c[1] > 0)) : null,
     key(e) {
       const k = e.key.toLowerCase();
       const act = { ' ': toggle, k: toggle, f: full, m: mute, j: () => skip(-10), l: () => skip(10), arrowleft: () => skip(-5), arrowright: () => skip(5),
-        arrowup: () => volume(.1), arrowdown: () => volume(-.1), c: () => subs && cc(), p: pip, t: theater, n: () => next && go(next), '>': () => stepRate(1), '<': () => stepRate(-1), escape: () => showMenu(false) }[k]
+        arrowup: () => volume(.1), arrowdown: () => volume(-.1), c: () => cues.length && cc(), g: () => nudge(-0.1), h: () => nudge(0.1), p: pip, t: theater, n: () => next && go(next), '>': () => stepRate(1), '<': () => stepRate(-1), escape: () => showMenu(false) }[k]
         || (/^\d$/.test(k) && (() => { vid.currentTime = vid.duration * k / 10 || 0; }));
       // up and down keep scrolling the page unless the player has focus
       if ((k === 'arrowup' || k === 'arrowdown') && !box.contains(document.activeElement)) return;
@@ -281,7 +321,7 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     },
     destroy() {
       dead = true;
-      clearTimeout(idleTimer); clearTimeout(noteTimer); cancel(); bind(false);
+      cancelAnimationFrame(frame); clearTimeout(idleTimer); clearTimeout(noteTimer); cancel(); bind(false);
       if (v.id && vid.currentTime > 5) store.set('pos:' + v.id, vid.currentTime);
       vid.onerror = null; vid.pause(); vid.removeAttribute('src'); vid.load();
       if (subUrl) URL.revokeObjectURL(subUrl);

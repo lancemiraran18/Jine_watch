@@ -68,7 +68,7 @@ function values() {
   if (intro && !/^(\d+:)?\d+$/.test(intro)) { msg('Write the intro start as m:ss, for example 1:05.'); return null; }
   const num = x => x === '' ? null : Number(x);
   const subtitles = picked ?? (form.elements.nosubs.checked ? null : kept);
-  return { ...alt, intro_at: intro ? toSeconds(intro) : null, file_id, subtitles, title, season: num(f.season), episode: num(f.episode), description: f.description.trim() };
+  return { ...alt, intro_at: intro ? toSeconds(intro) : null, file_id, subtitles, title, episode_title: f.episode_title.trim(), season: num(f.season), episode: num(f.episode), description: f.description.trim() };
 }
 
 // one button: Preview first, then Publish
@@ -84,7 +84,7 @@ function clearPreview() {
 function preview(v) {
   clearPreview();
   msg('');
-  $('#preview').innerHTML = `<div class="player"></div><p class="meta">${esc(v.title)}${label(v) && `, ${label(v)}`}. ${v.subtitles ? `${countLines(v.subtitles)} subtitle lines.` : 'No subtitles.'} Check that it plays, then publish.</p>`;
+  $('#preview').innerHTML = `<div class="player"></div><p class="meta">${esc(v.title)}${label(v) && `, ${esc(label(v))}`}. ${v.subtitles ? `${countLines(v.subtitles)} subtitle lines.` : 'No subtitles.'} Check that it plays. If subtitles are early or late, sync them in the player’s settings, then publish.</p>`;
   player = mountPlayer($('#preview .player'), v);
   setReady(true);
 }
@@ -103,6 +103,8 @@ form.onsubmit = async e => {
   const v = values();
   if (!v) return;
   if (!ready) return preview(v);
+  const synced = player?.retimed();
+  if (synced) v.subtitles = synced; // saved for every viewer
   save.disabled = true;
   const table = db.from('videos');
   const { data, error } = await (editing ? table.update(v).eq('id', editing) : table.insert(v)).select('id');
@@ -131,7 +133,7 @@ function draw() {
   $('#list').innerHTML = rows.filter(v => found(v, find.value)).map(v => {
     const tags = [captioned.has(v.id) && 'Subtitles', v.file_720 && '720p', v.file_480 && '480p', v.intro_at != null && 'Skip intro'].filter(Boolean);
     return `<article class="item"><img src="${Drive.thumb(v.file_id, 200)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">
-      <div><b>${esc(v.title)}</b><span class="meta">${label(v)}</span><span>${tags.map(t => `<i>${t}</i>`).join('')}</span></div>
+      <div><b>${esc(v.title)}</b><span class="meta">${esc(label(v))}</span><span>${tags.map(t => `<i>${t}</i>`).join('')}</span></div>
       <button type="button" class="btn" data-edit="${v.id}">Edit</button><button type="button" class="btn" data-del="${v.id}">Delete</button></article>`;
   }).join('') || `<p>${rows.length ? 'Nothing matches that search.' : 'Nothing published yet. Add your first video with the form.'}</p>`;
 }
@@ -151,7 +153,7 @@ $('#list').onclick = async e => {
     form.elements.link.value = Drive.view(v.file_id);
     for (const q of ['720', '480']) form.elements['link' + q].value = v['file_' + q] ? Drive.view(v['file_' + q]) : '';
     form.elements.intro.value = v.intro_at ?? '';
-    for (const k of ['title', 'season', 'episode', 'description']) form.elements[k].value = v[k] ?? '';
+    for (const k of ['title', 'season', 'episode', 'episode_title', 'description']) form.elements[k].value = v[k] ?? '';
     $('#extras').open = !!(v.file_720 || v.file_480 || v.intro_at != null);
     $('#formTitle').textContent = 'Edit video';
     $('#clear').textContent = 'Cancel edit';

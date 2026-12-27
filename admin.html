@@ -28,6 +28,7 @@
         <label>Season <input name="season" type="number" min="0"></label>
         <label>Episode <input name="episode" type="number" min="0"></label>
       </div>
+      <label>Episode title <input name="episode_title" maxlength="150" placeholder="Optional"></label>
       <label>Description <textarea name="description" rows="3" maxlength="600"></textarea></label>
       <label class="drop">
         <input name="subfile" type="file" accept=".ass,.ssa,.srt,.vtt,.sub,.sbv,.smi,.sami,.ttml,.dfxp,.xml,.txt">
@@ -46,7 +47,7 @@
     </form>
     <section class="box">
       <h2>Library <span class="meta" id="count"></span></h2>
-      <input id="find" type="search" placeholder="Search by title or ep 5" aria-label="Search library">
+      <input id="find" type="search" placeholder="Title, episode name or ep 5" aria-label="Search library">
       <div id="list"></div>
     </section>
   </div>

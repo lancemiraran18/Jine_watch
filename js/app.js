@@ -83,13 +83,13 @@ function mountTrailers(box) {
 
 const page = () => location.hash.split('/')[1] || '';
 const matches = v => found(v, search.value);
-search.placeholder = 'Title or episode, like ep 5';
+search.placeholder = 'Title, episode name or ep 5';
 search.setAttribute('aria-label', 'Search by title or episode');
 const thumb = v => `<span class="thumb"><span class="clover">${CLOVER}</span><img src="${Drive.thumb(v.file_id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
-const info = v => `<b>${esc(v.title)}</b><span class="meta">${label(v)}</span>`;
+const info = v => `<b>${esc(v.title)}</b><span class="meta">${esc(label(v))}</span>`;
 const card = v => `<a class="card" href="#/watch/${v.id}">${thumb(v)}<span class="info">${info(v)}</span></a>`;
 const blank = (title, text, el = app) => { el.innerHTML = `<div class="empty"><span class="clover">${CLOVER}</span><h2>${title}</h2><p>${text}</p></div>`; };
-const noResults = el => blank('No spell found', `Nothing matches “${esc(search.value)}”. Try a title, “ep 5” or “s2 e3”. Press Esc or clear the search to see everything.`, el);
+const noResults = el => blank('No spell found', `Nothing matches “${esc(search.value)}”. Try a title, an episode name or “ep 5”. Press Esc or clear the search to see everything.`, el);
 const skeletons = () => `<div class="grid">${'<div class="skel"></div>'.repeat(8)}</div>`;
 
 function home() {
@@ -118,7 +118,7 @@ function watch(id, start) {
   const queue = [next, ...videos.slice(i + 1), ...videos.slice(0, i)].filter((x, n, all) => x && all.indexOf(x) === n).slice(0, 10);
   app.innerHTML = `<div class="watch"><section>
     <div class="player" tabindex="0"></div>
-    <h1>${esc(v.title)}</h1><p class="meta">${label(v)}</p>
+    <h1>${esc(v.title)}</h1><p class="meta">${esc(label(v))}</p>
     <div class="row"><button class="btn red" id="dl">Download</button><a class="btn" href="${Drive.view(v.file_id)}" target="_blank" rel="noopener">Open in Drive</a><label><input type="checkbox" id="auto"> Autoplay next</label></div>
     <p class="desc">${esc(v.description)}</p></section>
     <aside class="list"><h2>Up Next</h2>${queue.map(card).join('') || '<p>Nothing else yet.</p>'}</aside></div>`;
@@ -128,8 +128,8 @@ function watch(id, start) {
   player = mountPlayer($('.player'), v, { next, autostart: start, go: n => { autostart = true; location.hash = '#/watch/' + n.id; } });
 }
 
-function download({ id, file_id, title, season, episode }) {
-  store.set('downloads', [{ id, file_id, title, season, episode }, ...store.get('downloads', []).filter(x => x.id !== id)]);
+function download({ id, file_id, title, season, episode, episode_title }) {
+  store.set('downloads', [{ id, file_id, title, season, episode, episode_title }, ...store.get('downloads', []).filter(x => x.id !== id)]);
   window.open(Drive.download(file_id), '_blank', 'noopener');
 }
 

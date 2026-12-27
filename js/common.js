@@ -1,7 +1,8 @@
 const db = supabase.createClient(JINE.SUPABASE_URL, JINE.SUPABASE_KEY);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const label = v => [v.season != null && `Season ${v.season}`, v.episode != null && `Episode ${v.episode}`].filter(Boolean).join(', ');
+// "Season 1, Episode 5: Asta and Yuno". It holds typed text, so escape it before putting it in HTML.
+const label = v => [[v.season != null && `Season ${v.season}`, v.episode != null && `Episode ${v.episode}`].filter(Boolean).join(', '), v.episode_title].filter(Boolean).join(': ');
 
 const store = {
   get(key, fallback) { try { return JSON.parse(localStorage.getItem('jine:' + key)) ?? fallback; } catch { return fallback; } },
@@ -92,19 +93,38 @@ console.assert(toVtt('1\r\n00:00:01,000 --> 00:00:02,500\r\n{\\an8}Hi, you') ===
 console.assert(toVtt('0:00:01,5 --> 0:00:02,000').endsWith('00:00:01.500 --> 00:00:02.000'), 'toVtt padding is broken');
 console.assert(toVtt('[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.50,Default,,0,0,0,,{\\an8\\i1}Hi{\\i0}, you\\Nthere')
   === 'WEBVTT\n\n00:00:01.000 --> 00:00:02.500 line:0\n<i>Hi</i>, you\nthere', 'ASS conversion is broken');
-const FIELDS = 'id,file_id,title,season,episode,description,created_at,file_720,file_480,intro_at';
+// the timed lines of a WebVTT file, used to draw subtitles in step with the video
+const parseVtt = vtt => vtt.split(/\n\s*\n/).flatMap(block => {
+  const lines = block.split('\n'), at = lines.findIndex(line => line.includes('-->'));
+  const [, from, to, settings] = lines[at]?.match(/^\s*([\d:.]+)\s*-->\s*([\d:.]+)(.*)$/) || [];
+  return from ? [{ start: secs(from), end: secs(to), top: /\bline:0\b/.test(settings), text: lines.slice(at + 1).join('\n') }] : [];
+}).sort((x, y) => x.start - y.start);
+const hash = text => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0);
+// video time = rate * subtitle time + shift. A second line tapped much later also fixes frame-rate drift.
+function syncFrom(last, line, time) {
+  let rate = last.rate;
+  if (last.line != null && Math.abs(line - last.line) > 120) {
+    const measured = (time - last.time) / (line - last.line);
+    rate = [1, 25 / 23.976, 23.976 / 25].find(r => Math.abs(r - measured) < 0.01) ?? 1;
+  }
+  return { rate, shift: time - rate * line, line, time };
+}
+console.assert(parseVtt('WEBVTT\n\n00:00:01.000 --> 00:00:02.500 line:0\nHi')[0].end === 2.5 && syncFrom({ rate: 1 }, 10, 13).shift === 3
+  && syncFrom({ rate: 1, line: 10, time: 10 }, 610, 10 + 600 * 25 / 23.976).rate > 1.04, 'subtitle sync is broken');
+const FIELDS = 'id,file_id,title,season,episode,description,created_at,file_720,file_480,intro_at,episode_title';
 // "1:05" or "65" to 65
 const toSeconds = t => t.split(':').reduce((sum, n) => sum * 60 + Number(n), 0);
 console.assert(toSeconds('1:05') === 65 && toSeconds('65') === 65, 'toSeconds is broken');
 
 // "clover ep 5", "s2e3" and "season 2 episode 3" all work, and a bare number also matches the episode
+const flat = text => text.toLowerCase().replace(/[‘’]/g, "'"); // so a typed ' finds a pasted ’
 const found = (v, query) => {
-  let rest = query.trim().toLowerCase(), season, episode;
+  let rest = flat(query.trim()), season, episode;
   rest = rest.replace(/(^|\s)(?:season|s)\s*(\d+)/, (_, gap, n) => { season = Number(n); return gap; });
   rest = rest.replace(/(^|\s)(?:episode|ep|e)\.?\s*(\d+)/, (_, gap, n) => { episode = Number(n); return gap; });
-  const title = v.title.toLowerCase();
+  const title = flat(`${v.title} ${v.episode_title || ''}`);
   return (season === undefined || v.season === season) && (episode === undefined || v.episode === episode)
     && rest.split(/\s+/).every(w => title.includes(w) || (/^\d+$/.test(w) && v.episode === Number(w)));
 };
-console.assert(['', 'clover', 'ep 5', 'Episode 5', 's2e5', 'season 2', 'clover 5'].every(q => found({ title: 'Black Clover', season: 2, episode: 5 }, q))
+console.assert(['', 'clover', 'ep 5', 'Episode 5', 's2e5', 'season 2', 'clover 5', 'yuno', "asta's ep 5"].every(q => found({ title: 'Black Clover', episode_title: 'Asta’s Vow to Yuno', season: 2, episode: 5 }, q))
   && !found({ title: 'Black Clover', season: 2, episode: 15 }, 'ep 5'), 'found is broken');
