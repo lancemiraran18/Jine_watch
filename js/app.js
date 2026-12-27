@@ -165,7 +165,7 @@ function watch(id, start) {
     <h1>${esc(v.title)}</h1><p class="meta">${esc(label(v))}</p>
     <div class="row">${ytId(v.file_id) ? '' : '<button class="btn red" id="dl">Download</button>'}<a class="btn" href="${Drive.view(v.file_id)}" target="_blank" rel="noopener">Open in ${ytId(v.file_id) ? 'YouTube' : 'Drive'}</a><label><input type="checkbox" id="auto"> Autoplay next</label></div>
     <p class="desc">${esc(v.description)}</p></section>
-    <aside class="list"><h2>Up Next</h2>${queue.map(card).join('') || '<p>Nothing else yet.</p>'}</aside></div>`;
+    <aside class="list"><h2>Up next</h2>${queue.map(card).join('') || '<p>Nothing else yet.</p>'}</aside></div>`;
   if ($('#dl')) $('#dl').onclick = () => download(v);
   $('#auto').checked = store.get('autoplay', false);
   $('#auto').onchange = e => { store.set('autoplay', e.target.checked); if (!e.target.checked) player.cancel(); };
@@ -235,11 +235,5 @@ addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 setInterval(() => { if (!document.hidden) load(); }, 60000);
 
-if (!calm) for (let i = 0; i < 22; i++) {
-  const p = document.createElement('i');
-  p.className = 'p';
-  p.style.cssText = `left:${Math.random() * 100}%;animation-delay:-${Math.random() * 16}s;animation-duration:${9 + Math.random() * 9}s`;
-  document.body.append(p);
-}
 render();
 load();

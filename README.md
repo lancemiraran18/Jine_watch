@@ -8,6 +8,7 @@
       js/config.js    your keys (the only file you edit)
       js/common.js    Drive links, storage, clover
       js/player.js    video player
+      js/mkv.js       plays .mkv files the browser can't open
       js/app.js       public pages and search
       js/admin.js     publish, edit, delete
       vercel.json     makes /admin work
@@ -37,11 +38,13 @@
 3. Copy your real site address into the Google key's website list (step 2.4). Changes can take a few minutes.
 
 ## 5. Publish
-1. In Drive, use an MP4 (H.264 video, AAC audio). **Share > General access > Anyone with the link**.
+1. In Drive, use MP4 or MKV. **Share > General access > Anyone with the link**.
+   What matters is the codecs inside: 8-bit H.264 video with AAC audio plays everywhere. 10-bit H.264 (Hi10P) does not play in Firefox, HEVC only on some computers, and AC-3 or DTS audio is silent.
+   Subtitles inside the MKV are not read. Upload the .ass or .srt file in the admin panel.
 2. Open `https://YOUR-SITE.vercel.app/admin`, sign in, paste the link, **Preview**, then **Publish**. It appears on Home without redeploying.
 
 ## Troubleshooting
-- **You see Drive's own player, not JINE's:** the API key, its website restriction, or the video codec is wrong. Press F12 and check the Console.
+- **You see Drive's own player, not JINE's:** read the line under the player, it says why (codec, API key or blocked request). F12 > Console has the details.
 - **"This file is blocked":** check sharing is "Anyone with the link". Drive also pauses files that pass its download limits, so wait up to 24 hours.
 - **"Blocked: this account isn't the admin":** the email in `supabase.sql` doesn't match your login. Run the `create function` statement again as `create or replace function` with the right email.
 - **No thumbnail:** Drive takes a while to make one. A clover shows until then.

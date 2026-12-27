@@ -20,7 +20,7 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   let idleTimer, countTimer, wasIdle, saved = 0, dead = false, subs, subUrl;
   box.classList.add('loading');
   const sources = [['orig', v.file_id, 'Original'], ['720', v.file_720, '720p'], ['480', v.file_480, '480p']].filter(x => x[1]);
-  let cur = sources.find(x => x[0] === store.get('quality', 'orig')) || sources[0], resume = null, noteTimer, backup = false;
+  let cur = sources.find(x => x[0] === store.get('quality', 'orig')) || sources[0], resume = null, noteTimer, backup = false, repack = null, tried = false, problem = '';
   const source = id => (backup ? Drive.backup : Drive.stream)(id);
   const rates = [0.5, 0.75, 1, 1.25, 1.5, 2];
   const btn = (a, name, text, cls = '') => `<button type="button" data-a="${a}" class="${cls}" aria-label="${text}" title="${text}">${icon(name)}</button>`;
@@ -172,6 +172,14 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   };
   restyle();
   tick();
+  const warn = text => {
+    const note = q('.note');
+    note.textContent = text;
+    note.hidden = false;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { note.hidden = true; }, 8000);
+  };
+  const drop = () => { repack?.stop(); repack = null; };
 
   const intro = v.intro_at;
   // shortcut: assumes a 90 s opening, add an intro_end column if some differ.
@@ -185,6 +193,8 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     resume ||= { at: vid.currentTime, play: !vid.paused };
     cur = sources.find(x => x[0] === key) || sources[0];
     q('[data-s=quality]').value = cur[0];
+    drop();
+    tried = false;
     vid.src = source(cur[1]);
   };
   vid.volume = store.get('volume', 1);
@@ -245,19 +255,34 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
       else { cancel(); go(next); }
     }, 1000);
   };
-  // Direct stream failed: blocked file gets a message, anything else gets Drive's preview player.
+  // The <video> tag couldn't open the link. Try, in order: repackaging it here (this is what plays .mkv),
+  // Drive's download host, then Drive's preview player.
   vid.onerror = async () => {
+    const failed = vid.error?.message;
     q('.spin').hidden = true;
     if (cur[0] !== 'orig') {
-      const note = q('.note');
-      note.textContent = `${cur[2]} didn’t load. Playing the original.`;
-      note.hidden = false;
-      noteTimer = setTimeout(() => { note.hidden = true; }, 4000);
+      warn(`${cur[2]} didn’t load. Playing the original.`);
       return setQuality('orig');
     }
+    resume ||= { at: vid.currentTime, play: autostart || !vid.paused };
+    if (!tried) {
+      tried = true;
+      try {
+        const { repackage } = await import('/js/mkv.js');
+        const started = await repackage(vid, Drive.stream(cur[1]), warn);
+        if (dead) return started.stop();
+        repack = started;
+        return;
+      } catch (e) {
+        console.error(e);
+        problem = e.message;
+      }
+    } else if (repack) problem = `This browser can’t decode this file (${repack.about}).`;
+    if (dead) return;
+    drop();
     // The API host can be blocked by an extension, a VPN or Google's rate limit, so try Drive's download host once
-    if (!backup) { backup = true; resume ||= { at: vid.currentTime, play: autostart || !vid.paused }; vid.src = source(cur[1]); return; }
-    let reason = '', why = 'This browser can’t play the file. Use MP4 with H.264 video and AAC audio.';
+    if (!backup) { backup = true; vid.src = source(cur[1]); return; }
+    let reason = '', why = `${problem || failed || 'This browser can’t play the file.'} A file with 8-bit H.264 video and AAC audio plays everywhere.`;
     try {
       const r = await fetch(Drive.stream(v.file_id), { headers: { Range: 'bytes=0-1' } });
       if (!r.ok) { const { error } = await r.json(); reason = error?.errors?.[0]?.reason || ''; why = `Google says: ${error?.message}`; }
@@ -321,6 +346,7 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     },
     destroy() {
       dead = true;
+      drop();
       cancelAnimationFrame(frame); clearTimeout(idleTimer); clearTimeout(noteTimer); cancel(); bind(false);
       if (v.id && vid.currentTime > 5) store.set('pos:' + v.id, vid.currentTime);
       vid.onerror = null; vid.pause(); vid.removeAttribute('src'); vid.load();

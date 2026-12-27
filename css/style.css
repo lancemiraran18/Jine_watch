@@ -1,7 +1,7 @@
 :root{--black:#0B0B0D;--crimson:#C1121F;--bone:#F2EDE4;--gold:#C9A227;--panel:#16141a;--ctl:4px 12px;--cut:4px 16px;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
-body{min-height:100vh;background:radial-gradient(ellipse 90% 55% at 50% -10%,#4a0a11,transparent),var(--black);color:var(--bone);font:16px/1.6 Inter,system-ui,sans-serif}
+body{min-height:100vh;background:var(--black);color:var(--bone);font:16px/1.6 Inter,system-ui,sans-serif}
 h1,h2,h3,.logo{font-family:'Pirata One',Georgia,serif;font-weight:400;line-height:1.15}
 h1{font-size:clamp(2rem,6vw,3rem);margin-top:.5rem}
 h2{color:var(--gold);font-size:2rem;margin:1.5rem 0 .75rem}
@@ -10,7 +10,7 @@ a{color:inherit}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 header{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.25rem;padding:.5rem 4vw;background:#0b0b0df2;border-bottom:1px solid #c9a22766}
 .logo{display:flex;align-items:center;gap:.5rem;margin-right:auto;font-size:2rem;text-decoration:none}
-.clover{display:inline-block;width:1em;height:1em;fill:var(--crimson);filter:drop-shadow(0 0 7px var(--crimson))}
+.clover{display:inline-block;width:1em;height:1em;fill:var(--crimson)}
 .clover svg{display:block;width:100%;height:100%}
 nav{display:flex;gap:1rem}
 nav a{text-decoration:none;border-bottom:2px solid transparent}
@@ -30,8 +30,8 @@ form{display:grid;gap:.75rem}
 .desc{white-space:pre-line}
 .meta{color:var(--gold);font-size:.85rem}
 .grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))}
-.card{display:block;overflow:hidden;background:var(--panel);border:1px solid #ffffff17;border-radius:var(--cut);text-decoration:none;transition:transform .25s,box-shadow .25s}
-.card:hover,.card:focus-visible,.card:focus-within{transform:translateY(-6px);box-shadow:0 0 0 1px var(--crimson),0 10px 34px #c1121f99}
+.card{display:block;overflow:hidden;background:var(--panel);border:1px solid #ffffff17;border-radius:var(--cut);text-decoration:none;transition:border-color .2s,background-color .2s}
+.card:hover,.card:focus-visible,.card:focus-within{border-color:var(--crimson);background:#1d1a22}
 .thumb{position:relative;display:grid;place-items:center;aspect-ratio:16/9;font-size:3rem;background:linear-gradient(135deg,#2a070c,var(--black))}
 .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .info{display:flex;flex-direction:column;min-width:0;padding:.75rem .75rem;overflow-wrap:anywhere}
@@ -41,7 +41,7 @@ form{display:grid;gap:.75rem}
 .watch{display:grid;gap:1.5rem}
 .list .card{display:grid;grid-template-columns:128px 1fr;margin-bottom:.75rem}
 .list .thumb{font-size:2rem}
-.player{position:relative;aspect-ratio:16/9;overflow:hidden;background:#000;box-shadow:0 0 45px #c1121f44}
+.player{position:relative;aspect-ratio:16/9;overflow:hidden;background:#000}
 .player.loading{animation:glow 1s infinite alternate}
 .player video,.player iframe{display:block;width:100%;height:100%;border:0}
 .player:fullscreen{aspect-ratio:auto}
@@ -57,12 +57,9 @@ form{display:grid;gap:.75rem}
 .overlay{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:.5rem;padding:1rem;text-align:center;background:#0b0b0dee}
 .item{padding-bottom:.5rem;border-bottom:1px solid #ffffff17}
 .item span:first-child{flex:1;min-width:11rem}
-.p{position:fixed;bottom:-8px;z-index:1;width:5px;height:5px;border-radius:50%;background:var(--crimson);opacity:0;pointer-events:none;animation:rise linear infinite}
-.p:nth-of-type(even){width:8px;height:8px;background:#000;box-shadow:0 0 8px var(--crimson)}
 #slash{position:fixed;inset:0;z-index:50;pointer-events:none;transform:translateX(-160%) skewX(-28deg);background:linear-gradient(90deg,transparent,#000 30%,var(--crimson) 47%,var(--bone) 50%,var(--crimson) 53%,#000 70%,transparent)}
 #slash.go{animation:slash .5s ease-in-out}
 @keyframes slash{to{transform:translateX(160%) skewX(-28deg)}}
-@keyframes rise{10%,80%{opacity:.8}to{transform:translate(45px,-105vh)}}
 @keyframes pulse{to{opacity:.4}}
 @keyframes glow{to{background:#24080d}}
 @media(min-width:700px){header input{flex:0 1 19rem}}
