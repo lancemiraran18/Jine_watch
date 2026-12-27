@@ -20,13 +20,15 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   let idleTimer, countTimer, wasIdle, saved = 0, dead = false, subs, subUrl;
   box.classList.add('loading');
   const sources = [['orig', v.file_id, 'Original'], ['720', v.file_720, '720p'], ['480', v.file_480, '480p']].filter(x => x[1]);
-  let cur = sources.find(x => x[0] === store.get('quality', 'orig')) || sources[0], resume = null, noteTimer;
+  let cur = sources.find(x => x[0] === store.get('quality', 'orig')) || sources[0], resume = null, noteTimer, backup = false;
+  const source = id => (backup ? Drive.backup : Drive.stream)(id);
   const rates = [0.5, 0.75, 1, 1.25, 1.5, 2];
   const btn = (a, name, text, cls = '') => `<button type="button" data-a="${a}" class="${cls}" aria-label="${text}" title="${text}">${icon(name)}</button>`;
   const opts = (list, on) => list.map(([val, text]) => `<option value="${val}" ${val == on ? 'selected' : ''}>${text}</option>`).join('');
   box.innerHTML = `
     <video playsinline preload="metadata" poster="${Drive.thumb(v.file_id, 1280)}" src="${Drive.stream(cur[1])}"></video>
     <div class="subs"><span hidden></span></div>
+    <div class="subs top"><span hidden></span></div>
     <div class="spin" hidden></div>
     <div class="mid">${btn('back', 'back', 'Back 10 seconds')}${btn('play', 'play', 'Play or pause')}${btn('fwd', 'fwd', 'Forward 10 seconds')}</div>
     <p class="note" role="status" hidden></p>
@@ -89,17 +91,23 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
   // Subtitles are drawn by the page so every style works the same in all browsers.
   const DEFAULTS = { size: 1, color: '#ffffff', bg: 50, edge: 'shadow', font: 'sans', pos: 6 };
   let look = { ...DEFAULTS, ...store.get('subs', {}) }, delay = store.get('delay:' + v.id, 0), ccOn = true, native = false;
-  const layer = q('.subs'), line = layer.firstElementChild;
+  const layers = [...box.querySelectorAll('.subs')];
   const paint = () => {
     const cues = ccOn && !native ? [...(subs?.activeCues || [])] : [];
-    line.replaceChildren(...cues.flatMap((c, i) => i ? ['\n', c.getCueAsHTML()] : [c.getCueAsHTML()]));
-    if (!cues.length && subs && !native && !menu.hidden) line.textContent = 'Subtitle preview';
-    line.hidden = !line.textContent;
+    layers.forEach((layer, i) => {
+      // line 0 marks text that belongs at the top, such as signs in .ass files
+      const line = layer.firstElementChild, mine = cues.filter(c => (c.line === 0) === !!i);
+      line.replaceChildren(...mine.flatMap((c, n) => n ? ['\n', c.getCueAsHTML()] : [c.getCueAsHTML()]));
+      if (!i && !cues.length && subs && !native && !menu.hidden) line.textContent = 'Subtitle preview';
+      line.hidden = !line.textContent;
+    });
   };
   const restyle = () => {
     const css = { size: look.size, color: look.color, bg: look.bg / 100, pos: look.pos + '%' };
-    for (const k in css) layer.style.setProperty('--' + k, css[k]);
-    Object.assign(layer.dataset, { edge: look.edge, font: look.font });
+    layers.forEach(layer => {
+      for (const k in css) layer.style.setProperty('--' + k, css[k]);
+      Object.assign(layer.dataset, { edge: look.edge, font: look.font });
+    });
     menu.querySelectorAll('.subset [data-s]').forEach(el => { el.value = el.dataset.s === 'delay' ? delay : look[el.dataset.s]; });
     q('output').textContent = `${delay > 0 ? '+' : ''}${delay}s`;
   };
@@ -137,7 +145,7 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
     resume ||= { at: vid.currentTime, play: !vid.paused };
     cur = sources.find(x => x[0] === key) || sources[0];
     q('[data-s=quality]').value = cur[0];
-    vid.src = Drive.stream(cur[1]);
+    vid.src = source(cur[1]);
   };
   vid.volume = store.get('volume', 1);
   q('.vol').value = vid.volume;
@@ -207,21 +215,22 @@ function mountPlayer(box, v, { next, go, autostart } = {}) {
       noteTimer = setTimeout(() => { note.hidden = true; }, 4000);
       return setQuality('orig');
     }
+    // The API host can be blocked by an extension, a VPN or Google's rate limit, so try Drive's download host once
+    if (!backup) { backup = true; resume ||= { at: vid.currentTime, play: autostart || !vid.paused }; vid.src = source(cur[1]); return; }
     let reason = '', why = 'This browser can’t play the file. Use MP4 with H.264 video and AAC audio.';
     try {
       const r = await fetch(Drive.stream(v.file_id), { headers: { Range: 'bytes=0-1' } });
-      if (!r.ok) {
-        const { error } = await r.json().catch(() => ({})); // Google's block page is HTML
-        reason = error?.errors?.[0]?.reason || '';
-        why = error ? `Google says: ${error.message}` : `Google refused the video (HTTP ${r.status}).`;
-      } else r.body?.cancel();
-    } catch { why = 'Couldn’t reach Google’s video server. It may have paused this network after heavy use, or an extension is blocking it. Try another network, then refresh.'; }
+      if (!r.ok) { const { error } = await r.json(); reason = error?.errors?.[0]?.reason || ''; why = `Google says: ${error?.message}`; }
+      else r.body?.cancel();
+    } catch { why = 'Google or a browser extension blocked the video. Turn off your ad blocker and VPN for this site, or try again in a few hours.'; }
     if (dead) return;
     box.classList.remove('loading', 'idle');
     box.innerHTML = /notFound|downloadQuotaExceeded|cannotDownload|fileNotDownloadable/.test(reason)
       ? `<div class="overlay"><h3>This file is blocked</h3><p>Google Drive won’t serve it. It may be private, removed or over its download limit.</p><a class="btn red" href="${Drive.view(v.file_id)}" target="_blank" rel="noopener">Open in Drive</a></div>`
       : `<iframe src="${Drive.preview(v.file_id)}" title="${esc(v.title)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
-    if (box.querySelector('iframe')) box.insertAdjacentHTML('afterend', `<p class="meta">Playing in Google Drive’s player, so subtitles are off. ${esc(why)}</p>`);
+    if (box.querySelector('iframe')) box.insertAdjacentHTML('afterend', `<p class="meta">Playing in Google Drive’s player, so subtitles are off. ${esc(why)} <button type="button" class="btn">Try again</button> <a href="${Drive.stream(v.file_id)}" target="_blank" rel="noopener">See Google’s error</a></p>`);
+    const retry = box.nextElementSibling?.querySelector('button');
+    if (retry) retry.onclick = () => location.reload();
   };
   seek.oninput = () => { if (vid.duration) vid.currentTime = seek.value / 1000 * vid.duration; };
   q('.vol').oninput = e => { vid.volume = e.target.value; vid.muted = false; };

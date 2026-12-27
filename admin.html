@@ -8,41 +8,48 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Pirata+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/style.css">
 </head>
-<body>
-<header><a class="logo" href="/"><span class="clover"></span>JINE</a><button class="btn" id="out" hidden>Sign out</button></header>
-<main class="narrow">
+<body class="admin">
+<header><a class="logo" href="/"><span class="clover"></span>JINE</a><span class="meta">Admin</span><a class="btn" href="/">View site</a><button class="btn" id="out" hidden>Sign out</button></header>
+<main>
   <p id="msg" role="status"></p>
-  <form id="login" hidden>
+  <form id="login" class="box" hidden>
     <h2>Admin sign in</h2>
-    <input name="email" type="email" placeholder="Email" aria-label="Email" autocomplete="username" required>
-    <input name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
+    <label>Email <input name="email" type="email" autocomplete="username" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
     <button class="btn red">Sign in</button>
   </form>
-  <section id="panel" hidden>
-    <form id="pub">
-      <h2 id="formTitle">Publish a video</h2>
-      <input name="link" placeholder="Google Drive link" aria-label="Google Drive link" required>
-      <input name="link720" placeholder="720p Drive link (optional)" aria-label="720p Drive link">
-      <input name="link480" placeholder="480p Drive link (optional)" aria-label="480p Drive link">
-      <input name="intro" placeholder="Intro starts at, m:ss (optional)" aria-label="Intro start time">
-      <label>Subtitles (optional, .srt or .vtt) <input name="subfile" type="file" accept=".srt,.vtt"></label>
-      <label id="nosubsBox" hidden><input type="checkbox" name="nosubs"> Remove current subtitles</label>
-      <input name="title" placeholder="Title" aria-label="Title" required>
-      <div class="row">
-        <input name="season" type="number" min="0" placeholder="Season (optional)" aria-label="Season">
-        <input name="episode" type="number" min="0" placeholder="Episode (optional)" aria-label="Episode">
+  <div id="panel" hidden>
+    <form id="pub" class="box">
+      <h2 id="formTitle">Add a video</h2>
+      <label>Google Drive link <input name="link" placeholder="https://drive.google.com/file/d/…" required></label>
+      <div id="linkInfo" class="linkinfo" hidden><img alt="" referrerpolicy="no-referrer"><span></span></div>
+      <label>Title <input name="title" required></label>
+      <div class="pair">
+        <label>Season <input name="season" type="number" min="0"></label>
+        <label>Episode <input name="episode" type="number" min="0"></label>
       </div>
-      <textarea name="description" rows="3" maxlength="600" placeholder="Short description" aria-label="Description"></textarea>
-      <div class="row">
-        <button class="btn" type="button" id="prev">Preview</button>
-        <button class="btn red" id="save" disabled>Publish</button>
-        <button class="btn" type="reset">Clear</button>
-      </div>
+      <label>Description <textarea name="description" rows="3" maxlength="600"></textarea></label>
+      <label class="drop">
+        <input name="subfile" type="file" accept=".ass,.ssa,.srt,.vtt,.sub,.sbv,.smi,.sami,.ttml,.dfxp,.xml,.txt">
+        <b>Subtitles</b>
+        <span id="subInfo" role="status">Drop a file here or tap to choose (.ass, .ssa, .srt, .vtt and more)</span>
+      </label>
+      <label class="check" id="nosubsBox" hidden><input type="checkbox" name="nosubs"> Remove current subtitles</label>
+      <details id="extras">
+        <summary>Extra qualities and Skip intro</summary>
+        <label>720p Drive link <input name="link720"></label>
+        <label>480p Drive link <input name="link480"></label>
+        <label>Intro starts at <input name="intro" placeholder="1:05"></label>
+      </details>
+      <div class="row"><button class="btn red" id="save">Preview</button><button class="btn" type="reset" id="clear">Clear</button></div>
       <div id="preview"></div>
     </form>
-    <h2>Published</h2>
-    <div id="list"></div>
-  </section>
+    <section class="box">
+      <h2>Library <span class="meta" id="count"></span></h2>
+      <input id="find" type="search" placeholder="Search by title or ep 5" aria-label="Search library">
+      <div id="list"></div>
+    </section>
+  </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="/js/config.js"></script>
